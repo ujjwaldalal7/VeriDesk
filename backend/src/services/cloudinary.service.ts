@@ -40,7 +40,8 @@ export const uploadPdfToCloudinary = async (
 
 export const uploadImageToCloudinary = async (
   imageBuffer: Buffer,
-  publicId: string
+  publicId: string,
+  folder = "veristaff/branding"
 ): Promise<string> => {
   return new Promise((resolve, reject) => {
     const uploadStream =
@@ -48,7 +49,7 @@ export const uploadImageToCloudinary = async (
         {
           resource_type: "image",
           public_id: publicId,
-          folder: "veristaff/branding"
+          folder
         },
         (error, result) => {
           if (error) {

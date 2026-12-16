@@ -3,22 +3,10 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import type { AuthRequest } from "../types/auth.js";
-import type { AuditAction } from "../generated/prisma/client.js";
+import { AuditAction } from "../generated/prisma/enums.js";
 
 const auditQuerySchema = z.object({
-  action: z.enum([
-    "LOGIN",
-    "PASSWORD_CHANGE",
-    "PASSWORD_RESET",
-    "EMPLOYEE_CREATE",
-    "EMPLOYEE_UPDATE",
-    "EMPLOYEE_RESIGN",
-    "CLEARANCE_UPDATE",
-    "DOCUMENT_CREATE",
-    "DOCUMENT_DOWNLOAD",
-    "DOCUMENT_REVOKE",
-    "DOCUMENT_DELETE"
-  ]).optional(),
+  action: z.enum(Object.values(AuditAction) as [AuditAction, ...AuditAction[]]).optional(),
   entityType: z.string().optional(),
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(20)

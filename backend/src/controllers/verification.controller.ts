@@ -41,10 +41,44 @@ export const verifyDocument = asyncHandler(
 
 
     if (!document) {
-      throw new ApiError(
-        404,
-        "Document not found or invalid verification hash"
-      );
+      // An offer letter can be verified before the candidate becomes an employee.
+      const offer = await prisma.jobOffer.findUnique({
+        where: { verificationHash },
+        include: {
+          tenant: { select: { name: true, logoUrl: true } },
+          candidate: { select: { name: true } }
+        }
+      });
+
+      if (!offer) {
+        throw new ApiError(
+          404,
+          "Document not found or invalid verification hash"
+        );
+      }
+
+      const [firstName, ...rest] = offer.candidate.name.split(/\s+/);
+      const inactive = offer.status === "WITHDRAWN" || offer.status === "DECLINED";
+
+      return res.json({
+        success: true,
+        data: {
+          status: inactive ? "REVOKED" : "VALID",
+          documentNumber: offer.docNumber,
+          documentType: "OFFER_LETTER",
+          verificationHash: offer.verificationHash,
+          issuedAt: offer.createdAt,
+          revokedAt: inactive ? offer.respondedAt : null,
+          company: offer.tenant,
+          employee: {
+            employeeCode: "Awaiting joining",
+            firstName,
+            lastName: rest.join(" "),
+            department: offer.department,
+            designation: offer.designation
+          }
+        }
+      });
     }
 
 

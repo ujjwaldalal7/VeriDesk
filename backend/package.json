@@ -12,7 +12,8 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
-    "prisma:seed": "prisma db seed"
+    "prisma:seed": "prisma db seed",
+    "demo:seed": "node scripts/demo-seed.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.7.0",
@@ -26,6 +27,7 @@
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
     "multer": "^2.2.0",
+    "nodemailer": "^10.6.7",
     "pg": "^8.16.3",
     "puppeteer": "^25.7.0",
     "qrcode": "^1.5.4",
@@ -38,6 +40,7 @@
     "@types/morgan": "^1.9.10",
     "@types/multer": "^2.2.0",
     "@types/node": "^24.0.10",
+    "@types/nodemailer": "^8.0.2",
     "@types/qrcode": "^1.5.5",
     "prisma": "^7.7.0",
     "tsx": "^4.20.3",

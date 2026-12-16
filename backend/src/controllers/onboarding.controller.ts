@@ -3,11 +3,11 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { ApiError } from "../utils/apiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { createSecureToken } from "../utils/tokens.js";
 import { hashPassword } from "../utils/password.js";
 import type { AuthRequest } from "../types/auth.js";
 import { getRequiredParam } from "../utils/requestParams.js";
 import { createAuditLog } from "../utils/auditLog.js";
+import { issueOnboardingInvite } from "../services/onboarding.service.js";
 
 const inviteSchema = z.object({
   employeeId: z.string().uuid(),
@@ -58,99 +58,14 @@ const onboardingSchema = z
 export const createInvite = asyncHandler(
   async (req: Request, res: Response) => {
     const auth = (req as AuthRequest).user!;
-
     const data = inviteSchema.parse(req.body);
 
-    const employee = await prisma.employee.findFirst({
-      where: {
-        id: data.employeeId,
-        tenantId: auth.tenantId
-      }
-    });
-
-    if (!employee) {
-      throw new ApiError(404, "Employee not found");
-    }
-
-    if (employee.userId) {
-      throw new ApiError(
-        400,
-        "Employee account already exists"
-      );
-    }
-
-    if (
-      employee.status !== "INVITED" &&
-      employee.status !== "ONBOARDING"
-    ) {
-      throw new ApiError(
-        400,
-        "Onboarding invitation can only be created for an invited or onboarding employee"
-      );
-    }
-
-    const inviteEmail = (data.email ?? employee.email)?.toLowerCase();
-    if (!inviteEmail) {
-      throw new ApiError(400, "Employee email is required to create an invitation");
-    }
-
-    const existingInvite = await prisma.onboardingInvite.findFirst({
-      where: {
-        employeeId: employee.id,
-        isUsed: false,
-        expiresAt: {
-          gt: new Date()
-        }
-      }
-    });
-
-    if (existingInvite) {
-      throw new ApiError(
-        400,
-        "An active onboarding invitation already exists for this employee"
-      );
-    }
-
-    const token = createSecureToken(32);
-
-    const expiresAt = new Date(
-      Date.now() + data.expiresInHours * 60 * 60 * 1000
-    );
-
-    const invite = await prisma.$transaction(async (tx) => {
-      const createdInvite = await tx.onboardingInvite.create({
-        data: {
-          tenantId: auth.tenantId,
-          employeeId: employee.id,
-          email: inviteEmail,
-          token,
-          expiresAt
-        }
-      });
-
-      await tx.employee.update({
-        where: {
-          id: employee.id
-        },
-        data: {
-          status: "ONBOARDING"
-        }
-      });
-
-      return createdInvite;
-    });
-
-    await createAuditLog({
+    const { invite, inviteUrl, mail } = await issueOnboardingInvite({
       tenantId: auth.tenantId,
       actorId: auth.userId,
-      action: "ONBOARDING_INVITE",
-      entityType: "Employee",
-      entityId: employee.id,
-      metadata: {
-        employeeCode: employee.employeeCode,
-        status: "ONBOARDING",
-        source: "ONBOARDING_INVITE"
-      },
+      employeeId: data.employeeId,
+      email: data.email,
+      expiresInHours: data.expiresInHours,
       ipAddress: req.ip,
       userAgent: req.get("user-agent") ?? undefined
     });
@@ -161,7 +76,13 @@ export const createInvite = asyncHandler(
       data: {
         inviteId: invite.id,
         token: invite.token,
-        expiresAt: invite.expiresAt
+        expiresAt: invite.expiresAt,
+        inviteUrl,
+        email: {
+          id: mail.id,
+          status: mail.status,
+          provider: mail.provider
+        }
       }
     });
   }
