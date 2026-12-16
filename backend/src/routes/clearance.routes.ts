@@ -1,49 +1,49 @@
 import { Router } from "express";
 import {
-  submitResignation,
+  clearanceQueue,
+  getClearanceApprovers,
+  getClearanceStatus,
   getEmployeeClearances,
-  updateClearance,
-  getClearanceStatus
+  setClearanceApprovers,
+  submitResignation,
+  updateClearance
 } from "../controllers/clearance.controller.js";
 import { authenticate } from "../middlewares/auth.js";
 import { authorize } from "../middlewares/authorize.js";
 
 const router = Router();
 
+router.use(authenticate);
+
+// Clearance tasks the signed-in user can decide (HR, or a designated approver).
+router.get("/queue", clearanceQueue);
+
+router.get(
+  "/approvers",
+  authorize("SUPER_ADMIN", "HR_ADMIN"),
+  getClearanceApprovers
+);
+
+router.put(
+  "/approvers/:department",
+  authorize("SUPER_ADMIN", "HR_ADMIN"),
+  setClearanceApprovers
+);
+
 router.post(
   "/employees/:employeeId/resignation",
-  authenticate,
   authorize("SUPER_ADMIN", "HR_ADMIN"),
   submitResignation
 );
 
-router.get(
-  "/employees/:employeeId",
-  authenticate,
-  authorize(
-    "SUPER_ADMIN",
-    "HR_ADMIN",
-    "EMPLOYEE"
-  ),
-  getEmployeeClearances
-);
+// Access is checked in the controller: admins, the employee, their
+// manager and designated approvers.
+router.get("/employees/:employeeId", getEmployeeClearances);
 
-router.patch(
-  "/employees/:employeeId/:department",
-  authenticate,
-  authorize("SUPER_ADMIN", "HR_ADMIN"),
-  updateClearance
-);
+router.get("/employees/:employeeId/status", getClearanceStatus);
 
-router.get(
-  "/employees/:employeeId/status",
-  authenticate,
-  authorize(
-    "SUPER_ADMIN",
-    "HR_ADMIN",
-    "EMPLOYEE"
-  ),
-  getClearanceStatus
-);
+// Department sign-off is checked in the controller (designated approver,
+// HR when none is set, or super admin).
+router.patch("/employees/:employeeId/:department", updateClearance);
 
 export default router;

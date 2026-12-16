@@ -1,7 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { KeyRound, Plus, RefreshCw, UserCheck, UserX } from "lucide-react";
+import { KeyRound, Plus, RefreshCw, ShieldCheck, UserCheck, UserX } from "lucide-react";
 
+import Alert from "../components/ui/Alert";
+import Avatar from "../components/ui/Avatar";
 import Badge from "../components/ui/Badge";
+import PageHeader from "../components/ui/PageHeader";
+import { TableEmptyRow, TableLoadingRows } from "../components/ui/TableStates";
 import Button from "../components/ui/Button";
 import Card from "../components/ui/Card";
 import Input from "../components/ui/Input";
@@ -78,7 +82,8 @@ export default function UsersAccess() {
   };
 
   useEffect(() => {
-    void loadUsers();
+    const timer = window.setTimeout(() => void loadUsers(), 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const submitCreate = async (event: FormEvent) => {
@@ -175,20 +180,27 @@ export default function UsersAccess() {
   );
 
   return (
-    <div className="min-h-full bg-slate-50 px-4 py-6 dark:bg-slate-950 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
-        <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Users & Access</h1>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Manage tenant accounts, linked employee profiles, and manager teams.</p>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => void loadUsers()} disabled={loading}><RefreshCw size={16} />Refresh</Button>
-            <Button onClick={() => setCreateOpen(true)}><Plus size={16} />Add User</Button>
-          </div>
-        </div>
+        <PageHeader
+          eyebrow="Administration"
+          title="Users & Access"
+          description="Accounts, roles, linked employee profiles and who manages whom. Only the super admin sees this page."
+          actions={
+            <>
+              <Button variant="outline" onClick={() => void loadUsers()} loading={loading}>
+                {!loading && <RefreshCw size={16} />}Refresh
+              </Button>
+              <Button onClick={() => setCreateOpen(true)}><Plus size={16} />Add User</Button>
+            </>
+          }
+        />
 
-        {(error || message) && <Card className={`mb-6 p-4 text-sm ${error ? "border-red-200 bg-red-50 text-red-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>{error || message}</Card>}
+        {(error || message) && (
+          <div className="mb-6">
+            <Alert tone={error ? "error" : "success"}>{error || message}</Alert>
+          </div>
+        )}
 
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
@@ -197,15 +209,15 @@ export default function UsersAccess() {
                 <tr>{["Name", "Email", "Employee", "Role", "Status", "Created", "Actions"].map((heading) => <th key={heading} className="px-5 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500">{heading}</th>)}</tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                {loading && <tr><td colSpan={7} className="px-5 py-12 text-center text-sm text-slate-500">Loading users...</td></tr>}
-                {!loading && users.length === 0 && <tr><td colSpan={7} className="px-5 py-12 text-center text-sm text-slate-500">No users found.</td></tr>}
+                {loading && <TableLoadingRows cols={7} />}
+                {!loading && users.length === 0 && <TableEmptyRow cols={7} icon={ShieldCheck} title="No users found" description="Add an HR admin or manager to get started." />}
                 {users.map((user) => <tr key={user.id}>
-                  <td className="px-5 py-4 text-sm font-medium text-slate-900 dark:text-white">{user.firstName || user.employee?.firstName || ""} {user.lastName || user.employee?.lastName || ""}</td>
+                  <td className="px-5 py-3.5"><div className="flex items-center gap-3"><Avatar name={`${user.firstName || user.employee?.firstName || ""} ${user.lastName || user.employee?.lastName || user.email}`} /><span className="text-sm font-semibold text-slate-900 dark:text-white">{user.firstName || user.employee?.firstName || ""} {user.lastName || user.employee?.lastName || ""}</span></div></td>
                   <td className="px-5 py-4 text-sm text-slate-600 dark:text-slate-300">{user.email}</td>
                   <td className="px-5 py-4 text-sm text-slate-600 dark:text-slate-300">{user.employee ? `${user.employee.employeeCode} · ${user.employee.firstName} ${user.employee.lastName}` : "Standalone account"}</td>
-                  <td className="px-5 py-4"><Select aria-label="Role" value={user.role} disabled={user.role === "SUPER_ADMIN" || working === user.id} onChange={(event) => void changeRole(user, event.target.value as "HR_ADMIN" | "MANAGER" | "EMPLOYEE")}><option value="SUPER_ADMIN">SUPER_ADMIN</option><option value="HR_ADMIN">HR_ADMIN</option><option value="MANAGER">MANAGER</option><option value="EMPLOYEE">EMPLOYEE</option></Select></td>
+                  <td className="min-w-52 px-5 py-4"><Select aria-label="Role" value={user.role} disabled={user.role === "SUPER_ADMIN" || working === user.id} onChange={(event) => void changeRole(user, event.target.value as "HR_ADMIN" | "MANAGER" | "EMPLOYEE")}><option value="SUPER_ADMIN">Super Admin</option><option value="HR_ADMIN">HR Admin</option><option value="MANAGER">Manager</option><option value="EMPLOYEE">Employee</option></Select></td>
                   <td className="px-5 py-4"><Badge variant={user.isActive ? "success" : "danger"}>{user.isActive ? "ACTIVE" : "DISABLED"}</Badge></td>
-                  <td className="px-5 py-4 text-sm text-slate-600">{new Date(user.createdAt).toLocaleDateString("en-IN")}</td>
+                  <td className="px-5 py-4 text-sm text-slate-600 dark:text-slate-400">{new Date(user.createdAt).toLocaleDateString("en-IN")}</td>
                   <td className="px-5 py-4"><div className="flex gap-2">{user.role !== "SUPER_ADMIN" && <><Button size="sm" variant="secondary" onClick={() => void toggleStatus(user)} disabled={working === user.id}>{user.isActive ? <UserX size={15} /> : <UserCheck size={15} />}{user.isActive ? "Disable" : "Enable"}</Button><Button size="sm" variant="secondary" onClick={() => setResetUser(user)}><KeyRound size={15} />Reset</Button>{user.role === "MANAGER" && <Button size="sm" variant="secondary" onClick={() => openTeam(user)}><UserCheck size={15} />Manage Team</Button>}</>}</div></td>
                 </tr>)}
               </tbody>

@@ -13,6 +13,23 @@ const envSchema = z.object({
   CLOUDINARY_CLOUD_NAME: z.string().min(1),
   CLOUDINARY_API_KEY: z.string().min(1),
   CLOUDINARY_API_SECRET: z.string().min(1),
+
+  // Email. With no SMTP_HOST every email is captured in the in-app Mailbox
+  // (ideal for demos). With SMTP_HOST set, mail is also delivered for real.
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  SMTP_SECURE: z.enum(["true", "false"]).default("false"),
+  MAIL_FROM: z.string().default("VeriDesk <no-reply@veridesk.local>"),
+  // Demo helper: deliver every real email to this single inbox instead of
+  // the actual recipient (the original recipient is shown in the email).
+  MAIL_REDIRECT_TO: z.string().email().optional()
 });
 
-export const env = envSchema.parse(process.env);
+// A blank value (e.g. "SMTP_HOST=" copied from .env.example) means "not set".
+const cleanEnv = Object.fromEntries(
+  Object.entries(process.env).filter(([, value]) => value !== "")
+);
+
+export const env = envSchema.parse(cleanEnv);

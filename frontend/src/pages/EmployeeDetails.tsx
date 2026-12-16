@@ -19,12 +19,17 @@ import type {
 } from "../types/employee";
 
 import Card from "../components/ui/Card";
+import Alert from "../components/ui/Alert";
+import Avatar from "../components/ui/Avatar";
+import { PageLoader } from "../components/ui/Loaders";
 import Badge from "../components/ui/Badge";
 import Button from "../components/ui/Button";
 import Input from "../components/ui/Input";
 import Modal from "../components/ui/Modal";
+import { EmployeeAssets, EmployeeLeaveBalances } from "../components/employee/EmployeeLeaveAssets";
 import { getApiErrorMessage } from "../utils/apiError";
 import { useAppSelector } from "../hooks/redux";
+import { employeeStatusLabel } from "../utils/format";
 
 const statusVariant = (
   status: Employee["status"]
@@ -90,6 +95,7 @@ export default function EmployeeDetails() {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteLoading, setInviteLoading] = useState(false);
+  const [inviteLink, setInviteLink] = useState<string | null>(null);
   const [inviteMessage, setInviteMessage] =
     useState<string | null>(null);
   const [inviteError, setInviteError] =
@@ -155,9 +161,20 @@ export default function EmployeeDetails() {
 
       const inviteUrl = `${window.location.origin}/onboarding/${response.data.token}`;
 
-      await navigator.clipboard.writeText(inviteUrl);
+      try {
+        await navigator.clipboard.writeText(inviteUrl);
+      } catch {
+        /* clipboard may be unavailable; the link is still shown below */
+      }
+
+      const mail = response.data.email;
+      setInviteLink(inviteUrl);
       setInviteMessage(
-        "Onboarding link created and copied to clipboard."
+        mail.status === "SENT"
+          ? `Invitation emailed to ${inviteEmail.trim().toLowerCase()}. Link copied to clipboard.`
+          : mail.status === "FAILED"
+            ? "Invite created, but the email could not be delivered. Share the link below manually."
+            : "Invite created. The email is saved in the Mailbox (no SMTP server configured) and the link is copied to your clipboard."
       );
     } catch (err: unknown) {
       setInviteError(
@@ -240,17 +257,13 @@ export default function EmployeeDetails() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[calc(100vh-73px)] items-center justify-center bg-slate-50 dark:bg-slate-950">
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          Loading employee...
-        </p>
-      </div>
+      <PageLoader label="Loading employee" />
     );
   }
 
   if (error || !employee) {
     return (
-      <div className="min-h-[calc(100vh-73px)] bg-slate-50 px-4 py-8 dark:bg-slate-950">
+      <div className="px-4 py-8">
         <div className="mx-auto max-w-3xl">
           <Button
             variant="ghost"
@@ -260,23 +273,19 @@ export default function EmployeeDetails() {
             Back to Employees
           </Button>
 
-          <Card className="mt-6 border-red-200 bg-red-50 p-6 dark:border-red-900 dark:bg-red-950/30">
-            <h2 className="font-semibold text-red-700 dark:text-red-400">
-              Unable to load employee
-            </h2>
-
-            <p className="mt-2 text-sm text-red-600 dark:text-red-500">
-              {error || "Employee not found."}
-            </p>
-          </Card>
+          <div className="mt-6">
+            <Alert>
+              <strong>Unable to load employee.</strong> {error || "Employee not found."}
+            </Alert>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-[calc(100vh-73px)] bg-slate-50 px-4 py-6 sm:px-6 lg:px-8 dark:bg-slate-950">
-      <div className="mx-auto max-w-6xl">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl">
 
         {/* Back */}
         <Link
@@ -288,21 +297,24 @@ export default function EmployeeDetails() {
         </Link>
 
         {/* Header */}
-        <Card className="p-6">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+        <Card className="overflow-hidden">
+          <div
+            aria-hidden="true"
+            className="h-24 w-full"
+            style={{ background: "linear-gradient(120deg, var(--brand), var(--brand-2))" }}
+          />
+          <div className="flex flex-col gap-5 px-6 pb-6 sm:flex-row sm:items-end sm:justify-between">
 
-            <div className="flex items-center gap-4">
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-400">
-                <UserRound size={27} />
-              </div>
+            <div className="flex items-end gap-4">
+              <Avatar name={`${employee.firstName} ${employee.lastName}`} size="xl" className="-mt-10 !h-20 !w-20 !text-2xl !ring-4" />
 
-              <div>
+              <div className="pb-1">
                 <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
                   {employee.firstName}{" "}
                   {employee.lastName}
                 </h1>
 
-                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                <p className="mt-0.5 font-mono text-sm text-slate-500 dark:text-slate-400">
                   {employee.employeeCode}
                 </p>
               </div>
@@ -313,7 +325,7 @@ export default function EmployeeDetails() {
                 employee.status
               )}
             >
-              {employee.status}
+              {employeeStatusLabel(employee.status)}
             </Badge>
 
             <div className="flex flex-wrap gap-2">
@@ -337,6 +349,7 @@ export default function EmployeeDetails() {
                   setInviteEmail(employee.email || "");
                   setInviteError(null);
                   setInviteMessage(null);
+                  setInviteLink(null);
                 }}
               >
                 <Send size={17} />
@@ -558,6 +571,14 @@ export default function EmployeeDetails() {
           </div>
         </section>
 
+        {["ACTIVE", "RESIGNED", "OFFBOARDED"].includes(employee.status) && (
+          <EmployeeLeaveBalances employeeId={employee.id} />
+        )}
+
+        {!["INVITED", "ONBOARDING"].includes(employee.status) && (
+          <EmployeeAssets employeeId={employee.id} exiting={employee.status === "RESIGNED"} />
+        )}
+
         {/* Sensitive information */}
         <section className="mt-8">
           <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-white">
@@ -637,6 +658,20 @@ export default function EmployeeDetails() {
               ].join(" ")}
             >
               {inviteError || inviteMessage}
+            </div>
+          )}
+
+          {inviteLink && (
+            <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50">
+              <p className="break-all font-mono text-xs text-slate-600 dark:text-slate-300">
+                {inviteLink}
+              </p>
+              <Link
+                to="/mailbox"
+                className="text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
+              >
+                View this email in the Mailbox
+              </Link>
             </div>
           )}
 

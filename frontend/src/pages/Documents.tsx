@@ -2,6 +2,7 @@ import {
   Download,
   Eye,
   FilePlus2,
+  FileText,
   RefreshCw,
   ShieldX
   ,ChevronLeft, ChevronRight
@@ -11,7 +12,10 @@ import type { FormEvent } from "react";
 
 import Badge from "../components/ui/Badge";
 import Button from "../components/ui/Button";
+import Alert from "../components/ui/Alert";
 import Card from "../components/ui/Card";
+import PageHeader from "../components/ui/PageHeader";
+import { TableEmptyRow, TableLoadingRows } from "../components/ui/TableStates";
 import Select from "../components/ui/Select";
 import Input from "../components/ui/Input";
 import {
@@ -124,7 +128,8 @@ export default function Documents() {
   };
 
   useEffect(() => {
-    void loadDocuments();
+    const timer = window.setTimeout(() => void loadDocuments(), 0);
+    return () => window.clearTimeout(timer);
   }, [canBrowseTenantDocuments, page, search, statusFilter]);
 
   const handleGenerate = async (
@@ -224,39 +229,24 @@ export default function Documents() {
   };
 
   return (
-    <div className="min-h-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8 dark:bg-slate-950">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-              Documents
-            </h1>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              Generate, download and verify employee documents.
-            </p>
-          </div>
-
-          <Button
-            variant="secondary"
-            onClick={loadDocuments}
-            disabled={loading}
-          >
-            <RefreshCw size={16} />
-            Refresh
-          </Button>
-        </div>
+        <PageHeader
+          eyebrow="Finance & Docs"
+          title="Documents"
+          description="Generate, download and verify offer, relieving and experience letters."
+          actions={
+            <Button variant="outline" onClick={loadDocuments} loading={loading}>
+              {!loading && <RefreshCw size={16} />}
+              Refresh
+            </Button>
+          }
+        />
 
         {(error || message) && (
-          <Card
-            className={[
-              "mb-6 p-4 text-sm",
-              error
-                ? "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
-                : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300"
-            ].join(" ")}
-          >
-            {error || message}
-          </Card>
+          <div className="mb-6">
+            <Alert tone={error ? "error" : "success"}>{error || message}</Alert>
+          </div>
         )}
 
         {isAdmin && (
@@ -341,26 +331,15 @@ export default function Documents() {
               </thead>
 
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                {loading && (
-                  <tr>
-                    <td
-                      colSpan={5}
-                      className="px-5 py-12 text-center text-sm text-slate-500"
-                    >
-                      Loading documents...
-                    </td>
-                  </tr>
-                )}
+                {loading && <TableLoadingRows cols={5} />}
 
                 {!loading && documents.length === 0 && (
-                  <tr>
-                    <td
-                      colSpan={5}
-                      className="px-5 py-12 text-center text-sm text-slate-500"
-                    >
-                      No documents available.
-                    </td>
-                  </tr>
+                  <TableEmptyRow
+                    cols={5}
+                    icon={FileText}
+                    title="No documents yet"
+                    description={isAdmin ? "Pick an employee above and generate their first letter." : "Documents issued to you will appear here."}
+                  />
                 )}
 
                 {!loading &&

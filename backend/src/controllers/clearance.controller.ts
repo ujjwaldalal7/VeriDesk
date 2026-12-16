@@ -7,6 +7,16 @@ import type { AuthRequest } from "../types/auth.js";
 import { getRequiredParam } from "../utils/requestParams.js";
 import { ensureEmployeeAccess } from "../utils/employeeAccess.js";
 import { createAuditLog } from "../utils/auditLog.js";
+import type { AuthPayload } from "../types/auth.js";
+import {
+  CLEARANCE_DEPARTMENTS,
+  canClearDepartment,
+  clearanceBlocker,
+  departmentsFor,
+  isAnyApprover,
+  notifyClearanceApprovers
+} from "../services/clearance.service.js";
+import { notifyUsers } from "../services/notification.service.js";
 
 const resignationSchema = z.object({
   resignationDate: z.coerce.date(),
@@ -22,14 +32,25 @@ const allowedDepartments = ["IT", "FINANCE", "HR"] as const;
 
 type ClearanceDepartment = (typeof allowedDepartments)[number];
 
-const getDepartmentForRole = (
-  role: string
-): ClearanceDepartment | null => {
-  if (role === "HR_ADMIN") {
-    return "HR";
+/**
+ * Admins, the employee themselves, their manager and any designated
+ * clearance approver may look at an employee's clearance records.
+ */
+const ensureClearanceVisibility = async (
+  employee: { id: string; tenantId: string; userId: string | null },
+  auth: AuthPayload
+) => {
+  try {
+    await ensureEmployeeAccess(employee, auth);
+  } catch (error) {
+    if (
+      employee.tenantId === auth.tenantId &&
+      (await isAnyApprover(auth))
+    ) {
+      return;
+    }
+    throw error;
   }
-
-  return null;
 };
 
 /**
@@ -124,6 +145,11 @@ export const submitResignation = asyncHandler(
       userAgent: req.get("user-agent") ?? undefined
     });
 
+    await notifyClearanceApprovers(
+      auth.tenantId,
+      `${result.employee.firstName} ${result.employee.lastName}`
+    );
+
     res.status(201).json({
       success: true,
       message: "Resignation submitted and clearance process started",
@@ -163,9 +189,9 @@ export const getEmployeeClearances = asyncHandler(
       throw new ApiError(404, "Employee not found");
     }
 
-    await ensureEmployeeAccess(employee, auth);
+    await ensureClearanceVisibility(employee, auth);
 
-    const clearances = await prisma.departmentClearance.findMany({
+    const records = await prisma.departmentClearance.findMany({
       where: {
         employeeId: employee.id
       },
@@ -182,6 +208,20 @@ export const getEmployeeClearances = asyncHandler(
         department: "asc"
       }
     });
+
+    const clearances = await Promise.all(
+      records.map(async (record) => ({
+        ...record,
+        canAct:
+          employee.status === "RESIGNED" &&
+          record.status !== "APPROVED" &&
+          (await canClearDepartment(auth, record.department)),
+        blocker:
+          record.status === "APPROVED"
+            ? null
+            : await clearanceBlocker(employee.id, record.department)
+      }))
+    );
 
     res.json({
       success: true,
@@ -233,14 +273,11 @@ export const updateClearance = asyncHandler(
       throw new ApiError(400, "Remarks are required when rejecting a clearance");
     }
 
-    // Only HR and Super Admin can update clearances.
-    if (
-      auth.role !== "SUPER_ADMIN" &&
-      auth.role !== "HR_ADMIN"
-    ) {
+    // Designated department approvers (or HR when none are set) decide.
+    if (!(await canClearDepartment(auth, department))) {
       throw new ApiError(
         403,
-        "You are not authorized to update clearance"
+        `You are not an approver for ${department} clearance`
       );
     }
 
@@ -293,6 +330,13 @@ export const updateClearance = asyncHandler(
 
         if (data.status === "PENDING" && clearance.status !== "REJECTED") {
           throw new ApiError(400, "Only a rejected clearance can be returned to pending");
+        }
+
+        if (data.status === "APPROVED") {
+          const blocker = await clearanceBlocker(employee.id, department);
+          if (blocker) {
+            throw new ApiError(409, `Cannot approve ${department} clearance: ${blocker}`);
+          }
         }
 
         const updatedClearance =
@@ -371,6 +415,16 @@ export const updateClearance = asyncHandler(
       userAgent: req.get("user-agent") ?? undefined
     });
 
+    if (result.allApproved && result.updatedEmployee.userId) {
+      await notifyUsers([result.updatedEmployee.userId], {
+        tenantId: auth.tenantId,
+        title: "Exit clearance complete",
+        body: "All departments have cleared you. Your exit documents are being prepared.",
+        link: "/documents",
+        kind: "SUCCESS"
+      });
+    }
+
     res.json({
       success: true,
       message: result.allApproved
@@ -416,7 +470,7 @@ export const getClearanceStatus = asyncHandler(
       throw new ApiError(404, "Employee not found");
     }
 
-    await ensureEmployeeAccess(employee, auth);
+    await ensureClearanceVisibility(employee, auth);
 
     const clearances =
       await prisma.departmentClearance.findMany({
@@ -438,7 +492,7 @@ export const getClearanceStatus = asyncHandler(
     ).length;
 
     const allApproved =
-      clearances.length === 3 &&
+      clearances.length === CLEARANCE_DEPARTMENTS.length &&
       clearances.every(
         (clearance) => clearance.status === "APPROVED"
       );
@@ -458,5 +512,147 @@ export const getClearanceStatus = asyncHandler(
         exitDocumentsUnlocked: allApproved
       }
     });
+  }
+);
+
+
+/**
+ * Pending clearances the current user is allowed to decide, across all
+ * resigned employees. Drives the "my clearance tasks" queue.
+ */
+export const clearanceQueue = asyncHandler(
+  async (req: Request, res: Response) => {
+    const auth = (req as AuthRequest).user!;
+    const departments = await departmentsFor(auth);
+
+    if (departments.length === 0) {
+      res.json({ success: true, data: { departments: [], items: [] } });
+      return;
+    }
+
+    const records = await prisma.departmentClearance.findMany({
+      where: {
+        department: { in: departments },
+        status: { in: ["PENDING", "REJECTED"] },
+        employee: { tenantId: auth.tenantId, status: "RESIGNED" }
+      },
+      include: {
+        employee: {
+          select: {
+            id: true,
+            employeeCode: true,
+            firstName: true,
+            lastName: true,
+            department: true,
+            designation: true,
+            lastWorkingDay: true
+          }
+        }
+      },
+      orderBy: { employee: { lastWorkingDay: "asc" } }
+    });
+
+    const items = await Promise.all(
+      records.map(async (record) => ({
+        id: record.id,
+        department: record.department,
+        status: record.status,
+        remarks: record.remarks,
+        employee: record.employee,
+        blocker: await clearanceBlocker(record.employeeId, record.department)
+      }))
+    );
+
+    res.json({ success: true, data: { departments, items } });
+  }
+);
+
+/** Who signs off each department, plus the people who could be chosen. */
+export const getClearanceApprovers = asyncHandler(
+  async (req: Request, res: Response) => {
+    const auth = (req as AuthRequest).user!;
+
+    const [rows, users] = await Promise.all([
+      prisma.clearanceApprover.findMany({
+        where: { tenantId: auth.tenantId },
+        include: {
+          user: {
+            select: { id: true, email: true, firstName: true, lastName: true, role: true }
+          }
+        }
+      }),
+      prisma.user.findMany({
+        where: { tenantId: auth.tenantId, isActive: true },
+        select: { id: true, email: true, firstName: true, lastName: true, role: true },
+        orderBy: { email: "asc" }
+      })
+    ]);
+
+    res.json({
+      success: true,
+      data: {
+        departments: CLEARANCE_DEPARTMENTS.map((department) => ({
+          department,
+          approvers: rows
+            .filter((row) => row.department === department)
+            .map((row) => row.user)
+        })),
+        users
+      }
+    });
+  }
+);
+
+const approversSchema = z.object({
+  userIds: z.array(z.string().uuid()).max(10)
+});
+
+export const setClearanceApprovers = asyncHandler(
+  async (req: Request, res: Response) => {
+    const auth = (req as AuthRequest).user!;
+    const department = getRequiredParam(req, "department");
+
+    if (!CLEARANCE_DEPARTMENTS.includes(department as never)) {
+      throw new ApiError(400, "Invalid clearance department");
+    }
+
+    const { userIds } = approversSchema.parse(req.body);
+    const unique = [...new Set(userIds)];
+
+    const valid = await prisma.user.count({
+      where: { id: { in: unique }, tenantId: auth.tenantId, isActive: true }
+    });
+    if (valid !== unique.length) {
+      throw new ApiError(400, "One or more selected users are not valid");
+    }
+
+    await prisma.$transaction([
+      prisma.clearanceApprover.deleteMany({
+        where: {
+          tenantId: auth.tenantId,
+          department: department as (typeof CLEARANCE_DEPARTMENTS)[number]
+        }
+      }),
+      prisma.clearanceApprover.createMany({
+        data: unique.map((userId) => ({
+          tenantId: auth.tenantId,
+          department: department as (typeof CLEARANCE_DEPARTMENTS)[number],
+          userId
+        }))
+      })
+    ]);
+
+    await createAuditLog({
+      tenantId: auth.tenantId,
+      actorId: auth.userId,
+      action: "CLEARANCE_APPROVER_UPDATE",
+      entityType: "ClearanceApprover",
+      entityId: department,
+      metadata: { department, userIds: unique },
+      ipAddress: req.ip,
+      userAgent: req.get("user-agent") ?? undefined
+    });
+
+    res.json({ success: true, message: "Approvers updated" });
   }
 );

@@ -8,6 +8,8 @@ import { getRequiredParam } from "../utils/requestParams.js";
 import { ensureEmployeeAccess } from "../utils/employeeAccess.js";
 import type { EmployeeStatus } from "../generated/prisma/client.js";
 import { createAuditLog } from "../utils/auditLog.js";
+import { issueOnboardingInvite } from "../services/onboarding.service.js";
+import { renderOfferLetter } from "../services/offerLetter.service.js";
 
 const createEmployeeSchema = z.object({
   employeeCode: z.string().min(1).max(30),
@@ -20,7 +22,9 @@ const createEmployeeSchema = z.object({
   basicSalary: z.number().nonnegative().default(0),
   hra: z.number().nonnegative().default(0),
   allowances: z.number().nonnegative().default(0),
-  deductions: z.number().nonnegative().default(0)
+  deductions: z.number().nonnegative().default(0),
+  /** Generate the offer letter and email it with the onboarding link. */
+  sendInvite: z.boolean().default(false)
 });
 
 const updateEmployeeSchema = z.object({
@@ -119,6 +123,15 @@ export const createEmployee = asyncHandler(async (req: Request, res: Response) =
     throw new ApiError(409, "Employee code already exists in this organization");
   }
 
+  if (data.sendInvite && !data.email) {
+    throw new ApiError(400, "An email address is required to send the offer letter and invite");
+  }
+
+  if (data.email) {
+    const emailTaken = await prisma.user.findUnique({ where: { email: data.email.toLowerCase() } });
+    if (emailTaken) throw new ApiError(409, "A user with this email already exists");
+  }
+
   const employee = await prisma.employee.create({
     data: {
       tenantId: auth.tenantId,
@@ -151,10 +164,77 @@ export const createEmployee = asyncHandler(async (req: Request, res: Response) =
     userAgent: req.get("user-agent") ?? undefined
   });
 
+  // The employee is already saved; a document or mail problem must not undo it.
+  let invite: { inviteUrl: string; emailStatus: string; offerLetterSent: boolean } | null = null;
+  let inviteError: string | null = null;
+
+  if (data.sendInvite) {
+    try {
+      const letter = await renderOfferLetter({
+        tenantId: auth.tenantId,
+        recipientName: `${employee.firstName} ${employee.lastName}`,
+        employeeCode: employee.employeeCode,
+        subjectId: employee.id,
+        terms: {
+          designation: employee.designation,
+          department: employee.department,
+          joiningDate: employee.joiningDate,
+          basicSalary: Number(employee.basicSalary),
+          hra: Number(employee.hra),
+          allowances: Number(employee.allowances),
+          deductions: Number(employee.deductions)
+        }
+      });
+
+      await prisma.generatedDocument.create({
+        data: {
+          tenantId: auth.tenantId,
+          employeeId: employee.id,
+          docNumber: letter.docNumber,
+          docType: "OFFER_LETTER",
+          verificationHash: letter.verificationHash,
+          pdfUrl: letter.pdfUrl,
+          metadataJson: {
+            employeeName: `${employee.firstName} ${employee.lastName}`,
+            employeeCode: employee.employeeCode,
+            source: "DIRECT_HIRE",
+            verificationUrl: letter.verificationUrl,
+            generatedAt: letter.issuedAt
+          }
+        }
+      });
+
+      await createAuditLog({
+        tenantId: auth.tenantId,
+        actorId: auth.userId,
+        action: "DOCUMENT_CREATE",
+        entityType: "Employee",
+        entityId: employee.id,
+        metadata: { docNumber: letter.docNumber, docType: "OFFER_LETTER", employeeCode: employee.employeeCode },
+        ipAddress: req.ip,
+        userAgent: req.get("user-agent") ?? undefined
+      });
+
+      const issued = await issueOnboardingInvite({
+        tenantId: auth.tenantId,
+        actorId: auth.userId,
+        employeeId: employee.id,
+        offerLetter: { filename: `${letter.docNumber}.pdf`, content: letter.pdfBuffer },
+        ipAddress: req.ip,
+        userAgent: req.get("user-agent") ?? undefined
+      });
+      invite = { inviteUrl: issued.inviteUrl, emailStatus: issued.mail.status, offerLetterSent: true };
+    } catch (error) {
+      inviteError = error instanceof Error ? error.message : "Invite could not be sent";
+    }
+  }
+
   res.status(201).json({
     success: true,
     message: "Employee created",
-    data: employee
+    data: employee,
+    invite,
+    inviteError
   });
 });
 

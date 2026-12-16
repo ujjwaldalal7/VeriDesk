@@ -6,7 +6,8 @@ import type {
 import { ArrowRight } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 
-import Logo from "../components/ui/Logo";
+import AuthLayout from "../components/layout/AuthLayout";
+import Alert from "../components/ui/Alert";
 import Button from "../components/ui/Button";
 import Input from "../components/ui/Input";
 import {
@@ -119,45 +120,23 @@ export default function RegisterOrganization() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 px-4 py-8 text-white">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-8">
-        <header className="flex items-center justify-between">
-          <Logo
-            variant="full"
-            size="sm"
-            linkTo="/"
-          />
-
+    <AuthLayout
+      wide
+      title="Create your workspace"
+      subtitle="Set up your organization and first super admin in under a minute."
+      footer={
+        <>
+          Already have a workspace?{" "}
           <Link
             to="/login"
-            className="text-sm font-medium text-slate-300 transition hover:text-white"
+            className="font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400"
           >
-            Login
+            Sign in
           </Link>
-        </header>
-
-        <main className="grid items-start gap-8 lg:grid-cols-[0.9fr_1.1fr]">
-          <section className="pt-4">
-            <p className="text-sm font-semibold uppercase tracking-wider text-blue-300">
-              Register organization
-            </p>
-
-            <h1 className="mt-4 max-w-xl text-3xl font-bold leading-tight sm:text-5xl">
-              Create your tenant and first super admin.
-            </h1>
-
-            <p className="mt-5 max-w-lg leading-7 text-slate-300">
-              This starts the company workspace used for
-              branding, employees, onboarding invitations,
-              documents, and future clearance workflows.
-            </p>
-          </section>
-
-          <section className="rounded-lg border border-slate-800 bg-slate-900 p-6 shadow-2xl sm:p-8">
-            <form
-              onSubmit={handleSubmit}
-              className="space-y-5"
-            >
+        </>
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-5">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <Input
@@ -227,27 +206,13 @@ export default function RegisterOrganization() {
                 </div>
               </div>
 
-              {(formError || error) && (
-                <div className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-3 text-sm text-red-300">
-                  {formError || error}
-                </div>
-              )}
+        {(formError || error) && <Alert>{formError || error}</Alert>}
 
-              <Button
-                type="submit"
-                size="lg"
-                disabled={loading}
-                className="w-full"
-              >
-                {loading
-                  ? "Creating workspace..."
-                  : "Create Organization"}
-                <ArrowRight size={18} />
-              </Button>
-            </form>
-          </section>
-        </main>
-      </div>
-    </div>
+        <Button type="submit" size="lg" loading={loading} className="w-full">
+          {loading ? "Creating workspace..." : "Create Organization"}
+          <ArrowRight size={18} />
+        </Button>
+      </form>
+    </AuthLayout>
   );
 }
