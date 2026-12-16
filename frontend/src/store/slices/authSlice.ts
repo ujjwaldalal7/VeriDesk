@@ -116,7 +116,12 @@ export const validateSession = createAsyncThunk<
       tenantId: response.data.tenant?.id || ""
     } as AuthUser;
   } catch (error: unknown) {
-    return rejectWithValue(getErrorMessage(error, "Session expired."));
+    // Only an explicit "your token is not valid" should end the session. A
+    // network blip or a server restart must not log everybody out.
+    const status = isAxiosError(error) ? error.response?.status : undefined;
+    return rejectWithValue(
+      status === 401 || status === 403 ? "SESSION_INVALID" : "SESSION_UNREACHABLE"
+    );
   }
 });
 
@@ -210,8 +215,12 @@ const authSlice = createSlice({
         state.isAuthenticated = true;
         localStorage.setItem("veristaff_user", JSON.stringify(action.payload));
       })
-      .addCase(validateSession.rejected, (state) => {
+      .addCase(validateSession.rejected, (state, action) => {
         state.loading = false;
+        if (action.payload === "SESSION_UNREACHABLE") {
+          // keep the stored session; the next request will sort itself out
+          return;
+        }
         state.user = null;
         state.token = null;
         state.isAuthenticated = false;

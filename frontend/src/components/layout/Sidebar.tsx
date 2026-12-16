@@ -1,210 +1,189 @@
-import {
-  ClipboardCheck,
-  FileText,
-  LayoutDashboard,
-  Settings,
-  UserCircle,
-  Users,
-  X,
-  ScrollText,
-  WalletCards
-} from "lucide-react";
-import { NavLink } from "react-router-dom";
+import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { NavLink, useLocation } from "react-router-dom";
 
 import { useAppSelector } from "../../hooks/redux";
-import Logo from "../ui/Logo";
+import Avatar from "../ui/Avatar";
+import Logo, { LogoMark } from "../ui/Logo";
+import { navigationGroups } from "./navigation";
 
 interface SidebarProps {
   mobileOpen: boolean;
+  collapsed: boolean;
   onMobileClose: () => void;
+  onToggleCollapsed: () => void;
 }
-
-interface NavigationItem {
-  label: string;
-  path: string;
-  icon: typeof LayoutDashboard;
-  roles: string[];
-}
-
-const navigationItems: NavigationItem[] = [
-  {
-    label: "Dashboard",
-    path: "/dashboard",
-    icon: LayoutDashboard,
-    roles: [
-      "SUPER_ADMIN",
-      "HR_ADMIN",
-      "MANAGER"
-    ]
-  },
-  {
-    label: "Employees",
-    path: "/employees",
-    icon: Users,
-    roles: ["SUPER_ADMIN", "HR_ADMIN", "MANAGER"]
-  },
-  {
-    label: "Documents",
-    path: "/documents",
-    icon: FileText,
-    roles: [
-      "SUPER_ADMIN",
-      "HR_ADMIN",
-      "MANAGER",
-      "EMPLOYEE"
-    ]
-  },
-  {
-    label: "Payslips",
-    path: "/payslips",
-    icon: WalletCards,
-    roles: ["SUPER_ADMIN", "HR_ADMIN", "MANAGER", "EMPLOYEE"]
-  },
-  {
-    label: "Clearances",
-    path: "/clearances",
-    icon: ClipboardCheck,
-    roles: ["SUPER_ADMIN", "HR_ADMIN"]
-  },
-  {
-    label: "Users & Access",
-    path: "/users",
-    icon: Users,
-    roles: ["SUPER_ADMIN"]
-  },
-  {
-    label: "Audit Logs",
-    path: "/audit-logs",
-    icon: ScrollText,
-    roles: ["SUPER_ADMIN", "HR_ADMIN"]
-  },
-  {
-    label: "Settings",
-    path: "/settings",
-    icon: Settings,
-    roles: ["SUPER_ADMIN", "HR_ADMIN"]
-  },
-  {
-    label: "Profile",
-    path: "/profile",
-    icon: UserCircle,
-    roles: [
-      "SUPER_ADMIN",
-      "HR_ADMIN",
-      "MANAGER",
-      "EMPLOYEE"
-    ]
-  }
-];
 
 export default function Sidebar({
   mobileOpen,
-  onMobileClose
+  collapsed,
+  onMobileClose,
+  onToggleCollapsed
 }: SidebarProps) {
-  const user = useAppSelector(
-    (state) => state.auth.user
-  );
-  const tenant = useAppSelector(
-    (state) => state.tenant.current
-  );
+  const user = useAppSelector((state) => state.auth.user);
+  const { pathname } = useLocation();
+  const navRef = useRef<HTMLElement>(null);
+  const tenant = useAppSelector((state) => state.tenant.current);
 
-  const visibleItems = navigationItems.filter(
-    (item) =>
-      user?.role &&
-      item.roles.includes(user.role) &&
-      !(user.employeeStatus === "OFFBOARDED" &&
-        !["/documents", "/payslips", "/profile"].includes(item.path))
-  );
+  const offboarded = user?.employeeStatus === "OFFBOARDED";
+
+  const groups = navigationGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        (item) =>
+          user?.role &&
+          item.roles.includes(user.role) &&
+          !(offboarded && !["/documents", "/payslips"].includes(item.path))
+      )
+    }))
+    .filter((group) => group.items.length > 0);
+
+  // Keep the current page visible when the menu is longer than the screen.
+  useEffect(() => {
+    navRef.current
+      ?.querySelector<HTMLElement>('[aria-current="page"]')
+      ?.scrollIntoView({ block: "nearest" });
+  }, [pathname]);
+
+  // On desktop the rail can collapse; on mobile the drawer is always full width.
+  const rail = collapsed;
 
   return (
     <aside
       className={[
-        "fixed inset-y-0 left-0 z-50 flex w-64 flex-col",
-        "border-r border-slate-200 bg-white",
-        "transition-transform duration-300",
-        "dark:border-slate-800 dark:bg-slate-900",
-        mobileOpen
-          ? "translate-x-0"
-          : "-translate-x-full lg:translate-x-0"
+        "fixed inset-y-0 left-0 z-50 flex flex-col overflow-hidden",
+        "bg-slate-950 text-slate-300 dark:border-r dark:border-white/5 dark:bg-[#0a0a09]",
+        "transition-[transform,width] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]",
+        rail ? "w-72 lg:w-[76px]" : "w-72",
+        mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
       ].join(" ")}
     >
-      {/* Logo */}
-      <div className="flex h-[73px] items-center justify-between border-b border-slate-200 px-5 dark:border-slate-800">
-        <Logo
-          variant="full"
-          size="sm"
-          linkTo="/dashboard"
-          logoUrl={tenant?.logoUrl}
-          name={tenant?.name || "VeriDesk"}
-        />
+      {/* ambient brand glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-48 opacity-70"
+        style={{
+          background:
+            "radial-gradient(80% 100% at 0% 0%, color-mix(in oklab, var(--brand) 38%, transparent), transparent)"
+        }}
+      />
+
+      <div className="relative flex h-[68px] shrink-0 items-center justify-between px-5">
+        {rail ? (
+          <>
+            <span className="hidden lg:block">
+              <LogoMark size={34} />
+            </span>
+            <span className="lg:hidden">
+              <Logo variant="full" size="sm" linkTo="/dashboard" logoUrl={tenant?.logoUrl} name={tenant?.name || "VeriDesk"} onDark />
+            </span>
+          </>
+        ) : (
+          <Logo variant="full" size="sm" linkTo="/dashboard" logoUrl={tenant?.logoUrl} name={tenant?.name || "VeriDesk"} onDark />
+        )}
 
         <button
           type="button"
           onClick={onMobileClose}
-          className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 lg:hidden"
+          className="rounded-xl p-2 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden"
           aria-label="Close navigation"
         >
           <X size={20} />
         </button>
       </div>
 
-      {/* Navigation */}
-      <nav className="flex-1 overflow-y-auto px-3 py-5">
-        <p className="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-          Workspace
-        </p>
+      <nav ref={navRef} className="relative flex-1 space-y-5 overflow-y-auto overflow-x-hidden px-3 pb-4 pt-2">
+        {groups.map((group) => (
+          <div key={group.title}>
+            <p
+              className={[
+                "mb-2 px-3 text-[10.5px] font-bold uppercase tracking-[0.16em] text-slate-500 transition-opacity",
+                rail ? "lg:hidden" : ""
+              ].join(" ")}
+            >
+              {group.title}
+            </p>
+            {rail && <div className="mx-3 mb-2 hidden h-px bg-white/10 lg:block" />}
 
-        <div className="space-y-1">
-          {visibleItems.map((item) => {
-            const Icon = item.icon;
+            <div className="space-y-1">
+              {group.items.map((item) => {
+                const Icon = item.icon;
 
-            return (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                onClick={onMobileClose}
-                className={({ isActive }) =>
-                  [
-                    "flex items-center gap-3 rounded-lg px-3 py-2.5",
-                    "text-sm font-medium transition-colors",
-                    isActive
-                      ? "bg-slate-100 text-slate-950 dark:bg-slate-800 dark:text-white"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
-                  ].join(" ")
-                }
-                style={({ isActive }) =>
-                  isActive
-                    ? {
-                        borderLeft:
-                          "3px solid var(--tenant-primary-color)"
-                      }
-                    : undefined
-                }
-              >
-                <Icon size={19} strokeWidth={1.8} />
-
-                <span>{item.label}</span>
-              </NavLink>
-            );
-          })}
-        </div>
+                return (
+                  <NavLink
+                    key={item.path}
+                    to={item.path}
+                    onClick={onMobileClose}
+                    title={rail ? item.label : undefined}
+                    className={({ isActive }) =>
+                      [
+                        "group/item relative flex items-center gap-3 rounded-xl px-3 py-2.5",
+                        "text-[13.5px] font-semibold transition-all duration-200",
+                        rail ? "lg:justify-center lg:px-0" : "",
+                        isActive
+                          ? "bg-white/[0.09] text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]"
+                          : "text-slate-400 hover:bg-white/[0.05] hover:text-white"
+                      ].join(" ")
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <span
+                          className={[
+                            "absolute -left-3 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full transition-all duration-300",
+                            isActive ? "scale-y-100 opacity-100" : "scale-y-0 opacity-0"
+                          ].join(" ")}
+                          style={{ background: "linear-gradient(var(--brand-2), var(--brand))" }}
+                        />
+                        <span
+                          className={[
+                            "icon-duo flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-all duration-200",
+                            isActive
+                              ? "text-white shadow-glow"
+                              : "group-hover/item:scale-110 group-hover/item:text-white"
+                          ].join(" ")}
+                          style={isActive ? { background: "linear-gradient(135deg, var(--brand), color-mix(in oklab, var(--brand) 60%, var(--brand-2)))" } : undefined}
+                        >
+                          <Icon size={17} strokeWidth={isActive ? 2.1 : 1.8} />
+                        </span>
+                        <span className={`truncate ${rail ? "lg:hidden" : ""}`}>{item.label}</span>
+                      </>
+                    )}
+                  </NavLink>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </nav>
 
-      {/* Bottom user section */}
-      <div className="border-t border-slate-200 p-4 dark:border-slate-800">
-        <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
-          <p className="mb-2 truncate text-xs font-semibold uppercase tracking-wider text-slate-400">
-            {tenant?.name || "Workspace"}
-          </p>
+      <div className="relative shrink-0 border-t border-white/10 p-3">
+        <NavLink
+          to="/profile"
+          onClick={onMobileClose}
+          title={rail ? "Profile" : undefined}
+          className={`flex items-center gap-3 rounded-xl p-2 transition hover:bg-white/[0.06] ${rail ? "lg:justify-center" : ""}`}
+        >
+          <Avatar name={user?.email || "User"} className="!ring-slate-950" />
+          <div className={`min-w-0 ${rail ? "lg:hidden" : ""}`}>
+            <p className="truncate text-[13px] font-semibold text-white">{user?.email}</p>
+            <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+              {user?.role?.replace("_", " ")}
+            </p>
+          </div>
+        </NavLink>
 
-          <p className="truncate text-sm font-medium text-slate-900 dark:text-white">
-            {user?.email}
-          </p>
-
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {user?.role}
-          </p>
-        </div>
+        <button
+          type="button"
+          onClick={onToggleCollapsed}
+          className={`mt-2 hidden w-full items-center gap-3 rounded-xl px-3 py-2 text-[13px] font-semibold text-slate-500 transition hover:bg-white/[0.05] hover:text-white lg:flex ${rail ? "justify-center px-0" : ""}`}
+          aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
+          title={rail ? "Expand sidebar" : "Collapse sidebar"}
+        >
+          {rail ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          {!rail && <span>Collapse</span>}
+        </button>
       </div>
     </aside>
   );

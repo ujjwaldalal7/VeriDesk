@@ -1,45 +1,34 @@
-import type {
-  SelectHTMLAttributes
-} from "react";
+import { ChevronDown } from "lucide-react";
+import type { SelectHTMLAttributes } from "react";
 
-interface SelectProps
-  extends SelectHTMLAttributes<HTMLSelectElement> {
+import { fieldBase, fieldLabel } from "./fieldStyles";
+
+interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label?: string;
 }
 
-export default function Select({
-  label,
-  id,
-  children,
-  className = "",
-  ...props
-}: SelectProps) {
+export default function Select({ label, id, children, className = "", ...props }: SelectProps) {
   return (
     <div className="w-full">
       {label && (
-        <label
-          htmlFor={id}
-          className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300"
-        >
+        <label htmlFor={id} className={fieldLabel}>
           {label}
         </label>
       )}
 
-      <select
-        id={id}
-        {...props}
-        className={[
-          "w-full rounded-lg border border-slate-300",
-          "bg-white px-4 py-2.5 text-sm text-slate-900",
-          "outline-none transition",
-          "focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20",
-          "dark:border-slate-700 dark:bg-slate-900",
-          "dark:text-white dark:focus:border-blue-400",
-          className
-        ].join(" ")}
-      >
-        {children}
-      </select>
+      <div className="relative">
+        <select
+          id={id}
+          {...props}
+          className={[fieldBase, "h-11 cursor-pointer appearance-none pl-3.5 pr-10", className].join(" ")}
+        >
+          {children}
+        </select>
+        <ChevronDown
+          size={16}
+          className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+        />
+      </div>
     </div>
   );
 }

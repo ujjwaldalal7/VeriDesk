@@ -1,41 +1,28 @@
-import {
-  Moon,
-  Sun
-} from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 
 import { useAppDispatch, useAppSelector } from "../../hooks/redux";
 import { toggleTheme } from "../../store/slices/themeSlice";
 
 export default function ThemeToggle() {
   const dispatch = useAppDispatch();
-
-  const theme = useAppSelector(
-    (state) => state.theme.mode
-  );
-
-  const isDark = theme === "dark";
+  const isDark = useAppSelector((state) => state.theme.mode) === "dark";
 
   return (
     <button
       type="button"
       onClick={() => dispatch(toggleTheme())}
-      aria-label={
-        isDark
-          ? "Switch to light mode"
-          : "Switch to dark mode"
-      }
-      title={
-        isDark
-          ? "Switch to light mode"
-          : "Switch to dark mode"
-      }
-      className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+      title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+      className="relative inline-flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
     >
-      {isDark ? (
-        <Sun size={18} />
-      ) : (
-        <Moon size={18} />
-      )}
+      <Sun
+        size={18}
+        className={`absolute transition-all duration-500 ${isDark ? "rotate-0 scale-100 opacity-100" : "-rotate-90 scale-50 opacity-0"}`}
+      />
+      <Moon
+        size={18}
+        className={`absolute transition-all duration-500 ${isDark ? "rotate-90 scale-50 opacity-0" : "rotate-0 scale-100 opacity-100"}`}
+      />
     </button>
   );
 }
