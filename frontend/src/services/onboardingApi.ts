@@ -8,6 +8,12 @@ export interface OnboardingInviteResponse {
     inviteId: string;
     token: string;
     expiresAt: string;
+    inviteUrl: string;
+    email: {
+      id: string;
+      status: "CAPTURED" | "SENT" | "FAILED";
+      provider: string;
+    };
   };
 }
 

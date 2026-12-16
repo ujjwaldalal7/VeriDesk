@@ -19,6 +19,8 @@ export interface CreateEmployeeRequest {
   hra?: number;
   allowances?: number;
   deductions?: number;
+  /** Generate the offer letter and email it with the onboarding link. */
+  sendInvite?: boolean;
 }
 
 export type UpdateEmployeeRequest =
@@ -69,6 +71,8 @@ export const createEmployee = async (
   const response = await api.post<{
     success: boolean;
     data: Employee;
+    invite: { inviteUrl: string; emailStatus: string; offerLetterSent: boolean } | null;
+    inviteError: string | null;
   }>("/employees", data);
 
   return response.data;

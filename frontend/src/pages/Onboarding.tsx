@@ -8,6 +8,9 @@ import { Link, useParams } from "react-router-dom";
 
 import Button from "../components/ui/Button";
 import Card from "../components/ui/Card";
+import Alert from "../components/ui/Alert";
+import { Spinner } from "../components/ui/Loaders";
+import Logo from "../components/ui/Logo";
 import Input from "../components/ui/Input";
 import {
   completeOnboarding,
@@ -131,55 +134,49 @@ export default function Onboarding() {
   };
 
   return (
-    <div
-      className="min-h-screen bg-slate-50 px-4 py-8 dark:bg-slate-950"
-      style={{
-        borderTop:
-          "4px solid " +
-          (tenant?.primaryColor || "#1E40AF")
-      }}
-    >
-      <div className="mx-auto max-w-3xl">
-        <Card className="p-6 sm:p-8">
+    <div className="relative min-h-screen overflow-hidden bg-slate-50 px-4 py-10 dark:bg-slate-950">
+      <div aria-hidden="true" className="dot-grid pointer-events-none absolute inset-0 opacity-70 [mask-image:linear-gradient(to_bottom,black,transparent_60%)]" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-72"
+        style={{ background: "radial-gradient(55% 100% at 50% 0%, color-mix(in oklab, var(--brand) 20%, transparent), transparent)" }}
+      />
+      <div className="relative mx-auto max-w-3xl animate-fade-up">
+        <div className="mb-6 flex justify-center">
+          <Logo size="md" linkTo="" logoUrl={tenant?.logoUrl} name={tenant?.name || "VeriDesk"} />
+        </div>
+        <Card className="overflow-hidden p-6 shadow-lift sm:p-9">
           {tenant && (
-            <div className="mb-6 flex items-center gap-3">
-              {tenant.logoUrl && (
-                <img
-                  src={tenant.logoUrl}
-                  alt={tenant.name}
-                  className="h-12 max-w-32 object-contain"
-                />
-              )}
-              <div>
-                <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-                  {tenant.name}
-                </h1>
-                <p className="text-sm text-slate-500 dark:text-slate-400">
-                  Employee onboarding
-                </p>
-              </div>
+            <div className="mb-8">
+              <p className="mb-2 inline-flex items-center gap-2 rounded-full bg-blue-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-blue-700 dark:text-blue-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-blue-600" /> Employee onboarding
+              </p>
+              <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+                Welcome to {tenant.name}
+              </h1>
+              <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
+                Confirm your details and set a password to activate your account.
+              </p>
             </div>
           )}
 
           {loading && (
-            <p className="text-sm text-slate-500">
-              Validating invitation...
-            </p>
-          )}
-
-          {!loading && error && !tenant && (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
-              {error}
+            <div className="flex items-center justify-center gap-3 py-10 text-sm font-medium text-slate-500">
+              <Spinner size={20} className="text-blue-600" /> Validating your invitation
             </div>
           )}
 
+          {!loading && error && !tenant && (
+            <Alert>{error}</Alert>
+          )}
+
           {completed && (
-            <div className="text-center">
-              <CheckCircle2
-                size={44}
-                className="mx-auto text-emerald-500"
-              />
-              <h2 className="mt-4 text-xl font-semibold text-slate-900 dark:text-white">
+            <div className="animate-pop py-4 text-center">
+              <span className="relative mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-500">
+                <span className="absolute inset-0 animate-ping-soft rounded-full bg-emerald-500/20" />
+                <CheckCircle2 size={44} className="relative" />
+              </span>
+              <h2 className="mt-5 text-2xl font-bold text-slate-900 dark:text-white">
                 Onboarding completed
               </h2>
               <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
@@ -188,7 +185,7 @@ export default function Onboarding() {
               </p>
               <Link
                 to="/login"
-                className="mt-6 inline-flex rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-500"
+                className="mt-7 inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-blue-500 to-blue-700 px-6 py-3 text-sm font-bold text-white shadow-glow ring-1 ring-inset ring-white/20 transition hover:brightness-110 active:scale-[0.97]"
               >
                 Go to Login
               </Link>
@@ -200,7 +197,7 @@ export default function Onboarding() {
               onSubmit={handleSubmit}
               className="space-y-5"
             >
-              <div className="rounded-lg bg-slate-100 p-4 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              <div className="rounded-2xl border border-blue-500/20 bg-blue-500/8 p-4 text-sm text-slate-700 dark:text-slate-300">
                 Invitation for <strong>{email}</strong>
                 {expiresAt &&
                   `, expires ${new Date(
@@ -208,11 +205,7 @@ export default function Onboarding() {
                   ).toLocaleString("en-IN")}`}
               </div>
 
-              {error && (
-                <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
-                  {error}
-                </div>
-              )}
+              {error && <Alert>{error}</Alert>}
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input
@@ -274,7 +267,9 @@ export default function Onboarding() {
 
               <Button
                 type="submit"
-                disabled={submitting}
+                size="lg"
+                loading={submitting}
+                className="w-full sm:w-auto"
               >
                 {submitting
                   ? "Completing..."

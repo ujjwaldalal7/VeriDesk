@@ -8,6 +8,9 @@ import { useNavigate } from "react-router-dom";
 
 import Button from "../components/ui/Button";
 import Card from "../components/ui/Card";
+import Alert from "../components/ui/Alert";
+import Avatar from "../components/ui/Avatar";
+import PageHeader from "../components/ui/PageHeader";
 import Input from "../components/ui/Input";
 import {
   getMyProfile,
@@ -150,33 +153,32 @@ export default function Profile() {
   };
 
   return (
-    <div className="min-h-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8 dark:bg-slate-950">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-3xl">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-            Profile
-          </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            {user?.email}
-          </p>
-          {user?.employeeStatus === "OFFBOARDED" && (
-            <p className="mt-3 text-sm text-amber-700 dark:text-amber-300">
-              Your employment has ended. You can continue accessing your profile, payslips and employment documents.
+        <PageHeader eyebrow="Account" title="Your profile" description="Personal details, bank information and password." />
+
+        <Card className="mb-6 flex items-center gap-5 p-6">
+          <Avatar name={user?.email || "User"} size="xl" />
+          <div className="min-w-0">
+            <p className="truncate font-display text-xl font-bold text-slate-900 dark:text-white">{user?.email}</p>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              {user?.role?.replace("_", " ")} at {tenant?.name || "your workspace"}
             </p>
-          )}
-        </div>
+          </div>
+        </Card>
+
+        {user?.employeeStatus === "OFFBOARDED" && (
+          <div className="mb-6">
+            <Alert tone="warning">
+              Your employment has ended. You can continue accessing your profile, payslips and employment documents.
+            </Alert>
+          </div>
+        )}
 
         {(error || message) && (
-          <Card
-            className={[
-              "mb-6 p-4 text-sm",
-              error
-                ? "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
-                : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300"
-            ].join(" ")}
-          >
-            {error || message}
-          </Card>
+          <div className="mb-6">
+            <Alert tone={error ? "error" : "success"}>{error || message}</Alert>
+          </div>
         )}
 
         {user?.role !== "EMPLOYEE" ? (
@@ -201,8 +203,10 @@ export default function Profile() {
             </dl>
           </Card>
         ) : loading ? (
-          <Card className="p-8 text-center text-sm text-slate-500">
-            Loading profile...
+          <Card className="space-y-4 p-6">
+            <div className="skeleton h-11 w-full" />
+            <div className="skeleton h-11 w-full" />
+            <div className="skeleton h-11 w-2/3" />
           </Card>
         ) : (
           <Card className="p-6">
@@ -250,18 +254,15 @@ export default function Profile() {
                 />
               </div>
 
-              <Button
-                type="submit"
-                disabled={saving}
-              >
-                <Save size={17} />
+              <Button type="submit" loading={saving}>
+                {!saving && <Save size={17} />}
                 {saving ? "Saving..." : "Save Profile"}
               </Button>
             </form>
           </Card>
         )}
 
-        <Card className="mt-6 p-6"><h2 className="text-lg font-semibold text-slate-900 dark:text-white">Change Password</h2><form onSubmit={handlePasswordChange} className="mt-4 grid gap-4 sm:grid-cols-3"><Input label="Current Password" type="password" required value={passwordForm.currentPassword} onChange={(event) => setPasswordForm({ ...passwordForm, currentPassword: event.target.value })} /><Input label="New Password" type="password" minLength={8} required value={passwordForm.newPassword} onChange={(event) => setPasswordForm({ ...passwordForm, newPassword: event.target.value })} /><Input label="Confirm Password" type="password" minLength={8} required value={passwordForm.confirmPassword} onChange={(event) => setPasswordForm({ ...passwordForm, confirmPassword: event.target.value })} /><div className="sm:col-span-3"><Button type="submit" disabled={passwordSaving}>{passwordSaving ? "Changing..." : "Change Password"}</Button></div></form></Card>
+        <Card className="mt-6 p-6"><h2 className="text-lg font-bold text-slate-900 dark:text-white">Change password</h2><form onSubmit={handlePasswordChange} className="mt-4 grid gap-4 sm:grid-cols-3"><Input label="Current Password" type="password" required value={passwordForm.currentPassword} onChange={(event) => setPasswordForm({ ...passwordForm, currentPassword: event.target.value })} /><Input label="New Password" type="password" minLength={8} required value={passwordForm.newPassword} onChange={(event) => setPasswordForm({ ...passwordForm, newPassword: event.target.value })} /><Input label="Confirm Password" type="password" minLength={8} required value={passwordForm.confirmPassword} onChange={(event) => setPasswordForm({ ...passwordForm, confirmPassword: event.target.value })} /><div className="sm:col-span-3"><Button type="submit" loading={passwordSaving}>{passwordSaving ? "Changing..." : "Change Password"}</Button></div></form></Card>
       </div>
     </div>
   );

@@ -33,7 +33,14 @@ import type {
 } from "../types/employee";
 
 import Modal from "../components/ui/Modal";
+import { useToast } from "../components/ui/Toast";
+import Alert from "../components/ui/Alert";
+import Avatar from "../components/ui/Avatar";
+import EmptyState from "../components/ui/EmptyState";
+import PageHeader from "../components/ui/PageHeader";
 import { createEmployee } from "../services/employeeApi";
+import { getApiErrorMessage } from "../utils/apiError";
+import { employeeStatusLabel } from "../utils/format";
 
 const statusVariant = (
   status: EmployeeStatus
@@ -82,6 +89,7 @@ interface EmployeeForm {
   hra: string;
   allowances: string;
   deductions: string;
+  sendInvite: boolean;
 }
 
 const initialForm: EmployeeForm = {
@@ -95,7 +103,8 @@ const initialForm: EmployeeForm = {
   basicSalary: "0",
   hra: "0",
   allowances: "0",
-  deductions: "0"
+  deductions: "0",
+  sendInvite: false
 };
 
 
@@ -119,6 +128,19 @@ export default function Employees() {
   } = useAppSelector(
     (state) => state.employees
   );
+
+  // Departments offered in the filter: the usual ones plus whatever the data contains.
+  const departmentOptions = Array.from(
+    new Set([
+      "IT",
+      "HR",
+      "FINANCE",
+      "SALES",
+      "MARKETING",
+      ...employees.map((e) => e.department),
+      ...(department ? [department] : [])
+    ])
+  ).sort();
 
   useEffect(() => {
     dispatch(
@@ -175,6 +197,7 @@ export default function Employees() {
 
   const navigate = useNavigate();
 
+  const toast = useToast();
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [form, setForm] = useState<EmployeeForm>(initialForm);
   const [formError, setFormError] = useState<string | null>(null);
@@ -209,6 +232,11 @@ export default function Employees() {
 
     setFormError(null);
 
+    if (form.sendInvite && !form.email.trim()) {
+      setFormError("Enter the employee's email to send the offer letter and onboarding link.");
+      return;
+    }
+
     if (
       !form.employeeCode ||
       !form.firstName ||
@@ -227,7 +255,7 @@ export default function Employees() {
     try {
       setCreating(true);
 
-      await createEmployee({
+      const result = await createEmployee({
         employeeCode: form.employeeCode.trim(),
         email: form.email.trim() || undefined,
         firstName: form.firstName.trim(),
@@ -240,8 +268,23 @@ export default function Employees() {
         allowances:
           Number(form.allowances) || 0,
         deductions:
-          Number(form.deductions) || 0
+          Number(form.deductions) || 0,
+        sendInvite: form.sendInvite
       });
+
+      if (form.sendInvite) {
+        if (result.invite) {
+          toast.success(
+            result.invite.emailStatus === "SENT"
+              ? `Offer letter and onboarding link emailed to ${form.email.trim()}.`
+              : "Offer letter and onboarding link saved in the Mailbox."
+          );
+        } else if (result.inviteError) {
+          toast.error(`Employee created, but the invite failed: ${result.inviteError}`);
+        }
+      } else {
+        toast.success("Employee saved. Send an invite from their profile when ready.");
+      }
 
       setCreateModalOpen(false);
       setForm(initialForm);
@@ -256,42 +299,34 @@ export default function Employees() {
             department || undefined
         })
       ).unwrap();
-    } catch (error: any) {
-      setFormError(
-        error.response?.data?.message ||
-        "Unable to create employee."
-      );
+    } catch (error) {
+      setFormError(getApiErrorMessage(error, "Unable to create employee."));
     } finally {
       setCreating(false);
     }
   };
   return (
-    <div className="min-h-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8 dark:bg-slate-950">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
-
-        {/* Page heading */}
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-              Employees
-            </h1>
-
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              Manage your organization's employees.
-            </p>
-          </div>
-
-          {isAdmin && <Button
-            onClick={() => {
-              setFormError(null);
-              setForm(initialForm);
-              setCreateModalOpen(true);
-            }}
-          >
-            <UserPlus size={18} />
-            Add Employee
-          </Button>}
-        </div>
+        <PageHeader
+          eyebrow="People"
+          title="Employees"
+          description="Everyone in your organisation: search, filter and open a profile."
+          actions={
+            isAdmin ? (
+              <Button
+                onClick={() => {
+                  setFormError(null);
+                  setForm(initialForm);
+                  setCreateModalOpen(true);
+                }}
+              >
+                <UserPlus size={18} />
+                Add Employee
+              </Button>
+            ) : undefined
+          }
+        />
 
         {/* Filters */}
         <Card className="mb-6 p-4">
@@ -324,7 +359,7 @@ export default function Employees() {
               </option>
 
               <option value="INVITED">
-                Invited
+                Not invited yet
               </option>
 
               <option value="ONBOARDING">
@@ -357,50 +392,26 @@ export default function Employees() {
                 All departments
               </option>
 
-              <option value="IT">
-                IT
-              </option>
-
-              <option value="HR">
-                HR
-              </option>
-
-              <option value="FINANCE">
-                Finance
-              </option>
-
-              <option value="SALES">
-                Sales
-              </option>
-
-              <option value="MARKETING">
-                Marketing
-              </option>
+              {departmentOptions.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
             </Select>
           </div>
         </Card>
 
         {/* Error */}
         {error && (
-          <Card className="mb-6 border-red-200 bg-red-50 p-5 dark:border-red-900 dark:bg-red-950/30">
-            <p className="font-medium text-red-700 dark:text-red-400">
-              Unable to load employees
-            </p>
-
-            <p className="mt-1 text-sm text-red-600 dark:text-red-500">
-              {error}
-            </p>
-
-            <Button
-              variant="danger"
-              size="sm"
-              className="mt-4"
-              onClick={handleRefresh}
-            >
+          <div className="mb-6 space-y-3">
+            <Alert>
+              <strong>Unable to load employees.</strong> {error}
+            </Alert>
+            <Button variant="outline" size="sm" onClick={handleRefresh}>
               <RefreshCw size={15} />
               Try Again
             </Button>
-          </Card>
+          </div>
         )}
 
         {/* Table */}
@@ -439,38 +450,28 @@ export default function Employees() {
 
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
 
-                {loading && (
-                  <tr>
-                    <td
-                      colSpan={6}
-                      className="px-5 py-12 text-center text-sm text-slate-500"
-                    >
-                      Loading employees...
-                    </td>
-                  </tr>
-                )}
+                {loading &&
+                  Array.from({ length: 5 }).map((_, row) => (
+                    <tr key={`sk-${row}`}>
+                      <td colSpan={6} className="px-5 py-4">
+                        <div className="flex items-center gap-4">
+                          <div className="skeleton h-9 w-9 shrink-0 !rounded-full" />
+                          <div className="skeleton h-3.5 w-40" />
+                          <div className="skeleton ml-auto h-3.5 w-1/2" />
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
 
                 {!loading &&
                   employees.length === 0 && (
                     <tr>
-                      <td
-                        colSpan={6}
-                        className="px-5 py-12 text-center"
-                      >
-                        <div className="flex flex-col items-center">
-                          <Search
-                            size={30}
-                            className="text-slate-400"
-                          />
-
-                          <p className="mt-3 font-medium text-slate-700 dark:text-slate-300">
-                            No employees found
-                          </p>
-
-                          <p className="mt-1 text-sm text-slate-500">
-                            Try changing your search or filters.
-                          </p>
-                        </div>
+                      <td colSpan={6}>
+                        <EmptyState
+                          icon={Search}
+                          title="No employees found"
+                          description="Try changing your search or filters."
+                        />
                       </td>
                     </tr>
                   )}
@@ -481,16 +482,19 @@ export default function Employees() {
                       key={employee.id}
                       className="transition hover:bg-slate-50 dark:hover:bg-slate-800/40"
                     >
-                      <td className="px-5 py-4">
-                        <div>
-                          <p className="font-medium text-slate-900 dark:text-white">
-                            {employee.firstName}{" "}
-                            {employee.lastName}
-                          </p>
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-3">
+                          <Avatar name={`${employee.firstName} ${employee.lastName}`} />
+                          <div>
+                            <p className="font-semibold text-slate-900 dark:text-white">
+                              {employee.firstName}{" "}
+                              {employee.lastName}
+                            </p>
 
-                          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                            {employee.employeeCode}
-                          </p>
+                            <p className="mt-0.5 font-mono text-xs text-slate-500 dark:text-slate-400">
+                              {employee.employeeCode}
+                            </p>
+                          </div>
                         </div>
                       </td>
 
@@ -514,7 +518,7 @@ export default function Employees() {
                             employee.status
                           )}
                         >
-                          {employee.status}
+                          {employeeStatusLabel(employee.status)}
                         </Badge>
                       </td>
 
@@ -649,6 +653,27 @@ export default function Employees() {
                 placeholder="employee@company.com"
               />
             </div>
+
+            <label className="mt-4 flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50/60 p-3.5 text-sm dark:border-blue-500/20 dark:bg-blue-500/5">
+              <input
+                type="checkbox"
+                checked={form.sendInvite}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, sendInvite: event.target.checked }))
+                }
+                className="mt-0.5 h-4 w-4 accent-blue-600"
+              />
+              <span>
+                <span className="font-medium text-slate-900 dark:text-white">
+                  Email the offer letter and onboarding link now
+                </span>
+                <span className="mt-0.5 block text-slate-600 dark:text-slate-400">
+                  Generates a verifiable offer letter from the details below and sends it with the
+                  link where the employee sets their password. Leave unticked to save a draft and
+                  invite later.
+                </span>
+              </span>
+            </label>
           </div>
 
           {/* Employment information */}
@@ -780,8 +805,12 @@ export default function Employees() {
               disabled={creating}
             >
               {creating
-                ? "Creating..."
-                : "Create Employee"}
+                ? form.sendInvite
+                  ? "Creating and emailing..."
+                  : "Creating..."
+                : form.sendInvite
+                  ? "Create and send offer"
+                  : "Save as draft"}
             </Button>
           </div>
         </form>

@@ -9,7 +9,9 @@ import {
   Upload
 } from "lucide-react";
 
+import Alert from "../components/ui/Alert";
 import Button from "../components/ui/Button";
+import PageHeader from "../components/ui/PageHeader";
 import Card from "../components/ui/Card";
 import Input from "../components/ui/Input";
 import {
@@ -23,6 +25,7 @@ import {
 import { setTenant } from "../store/slices/tenantSlice";
 import type { TenantBranding } from "../types/tenant";
 import { getApiErrorMessage } from "../utils/apiError";
+import { resolvePrimary, resolveSecondary } from "../utils/brand";
 
 interface BrandingForm {
   name: string;
@@ -37,8 +40,8 @@ const toForm = (
 ): BrandingForm => ({
   name: tenant?.name || "",
   domain: tenant?.domain || "",
-  primaryColor: tenant?.primaryColor || "#1E40AF",
-  secondaryColor: tenant?.secondaryColor || "#3B82F6",
+  primaryColor: resolvePrimary(tenant?.primaryColor),
+  secondaryColor: resolveSecondary(tenant?.secondaryColor),
   footerAddress: tenant?.footerAddress || ""
 });
 
@@ -137,29 +140,18 @@ export default function Settings() {
   };
 
   return (
-    <div className="min-h-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8 dark:bg-slate-950">
-      <div className="mx-auto max-w-5xl">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-            Settings
-          </h1>
-
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Manage tenant information and document branding.
-          </p>
-        </div>
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl">
+        <PageHeader
+          eyebrow="Administration"
+          title="Settings"
+          description="Your company details and brand. Colours and logo flow through the whole app and every generated PDF."
+        />
 
         {(message || error) && (
-          <Card
-            className={[
-              "mb-6 p-4 text-sm",
-              error
-                ? "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
-                : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300"
-            ].join(" ")}
-          >
-            {error || message}
-          </Card>
+          <div className="mb-6">
+            <Alert tone={error ? "error" : "success"}>{error || message}</Alert>
+          </div>
         )}
 
         <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
@@ -211,20 +203,40 @@ export default function Settings() {
                 placeholder="Registered office address"
               />
 
-              <Button
-                type="submit"
-                disabled={saving}
+              <div
+                className="flex items-center gap-4 rounded-2xl border border-slate-200 p-4 dark:border-slate-800"
+                aria-label="Brand preview"
               >
-                <Save size={17} />
+                <span
+                  className="h-12 w-12 shrink-0 rounded-2xl shadow-soft"
+                  style={{ background: `linear-gradient(135deg, ${form.primaryColor}, ${form.secondaryColor})` }}
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-bold text-slate-900 dark:text-white">Live preview</p>
+                  <p className="text-xs text-slate-500">How your two colours blend across the app.</p>
+                </div>
+                <span
+                  className="rounded-xl px-4 py-2 text-sm font-semibold text-white shadow-soft"
+                  style={{ background: form.primaryColor }}
+                >
+                  Button
+                </span>
+              </div>
+
+              <Button type="submit" loading={saving}>
+                {!saving && <Save size={17} />}
                 {saving ? "Saving..." : "Save Branding"}
               </Button>
             </form>
           </Card>
 
           <Card className="p-6">
-            <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
-              Brand Assets
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              Brand assets
             </h2>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              Used on letters, payslips and the sidebar.
+            </p>
 
             <div className="mt-5 space-y-5">
               {[
@@ -246,7 +258,7 @@ export default function Settings() {
               ].map((item) => (
                 <div
                   key={item.type}
-                  className="rounded-lg border border-slate-200 p-4 dark:border-slate-800"
+                  className="rounded-2xl border border-slate-200 p-4 dark:border-slate-800"
                 >
                   <div className="mb-3 flex items-center justify-between gap-3">
                     <div>
@@ -272,7 +284,7 @@ export default function Settings() {
                     )}
                   </div>
 
-                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-soft transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.97] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
                     <Upload size={16} />
                     {uploading === item.type
                       ? "Uploading..."

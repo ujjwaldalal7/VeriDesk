@@ -1,12 +1,35 @@
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, ScrollText } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import Alert from "../components/ui/Alert";
+import Badge from "../components/ui/Badge";
 import Button from "../components/ui/Button";
+import PageHeader from "../components/ui/PageHeader";
+import { TableEmptyRow, TableLoadingRows } from "../components/ui/TableStates";
 import Card from "../components/ui/Card";
 import Input from "../components/ui/Input";
+import Select from "../components/ui/Select";
 import { getAuditLogs } from "../services/auditApi";
 import type { AuditLog } from "../services/auditApi";
 import { getApiErrorMessage } from "../utils/apiError";
+
+const actionTone = (action: string): "success" | "danger" | "warning" | "info" | "neutral" => {
+  if (/DELETE|REVOKE|REJECT|DEACTIVATE|RESIGN/.test(action)) return "danger";
+  if (/CREATE|COMPLETE|APPROVE|FINALIZE|PAY|HIRE/.test(action)) return "success";
+  if (/UPDATE|ASSIGN|RETURN|RESET|CHANGE/.test(action)) return "warning";
+  if (/LOGIN|SUBMIT|INVITE/.test(action)) return "info";
+  return "neutral";
+};
+
+const AUDIT_ACTIONS = [
+  { label: "Security", items: ["LOGIN", "PASSWORD_CHANGE", "PASSWORD_RESET"] },
+  { label: "People", items: ["EMPLOYEE_CREATE", "EMPLOYEE_UPDATE", "EMPLOYEE_RESIGN", "MANAGER_ASSIGNMENT", "ONBOARDING_INVITE", "ONBOARDING_COMPLETE"] },
+  { label: "Users & branding", items: ["USER_CREATE", "USER_ROLE_CHANGE", "USER_DISABLE", "USER_ENABLE", "BRANDING_UPDATE"] },
+  { label: "Documents", items: ["DOCUMENT_CREATE", "DOCUMENT_VIEW", "DOCUMENT_DOWNLOAD", "DOCUMENT_REVOKE", "DOCUMENT_DELETE", "CLEARANCE_UPDATE"] },
+  { label: "Approvals & leave", items: ["APPROVAL_SUBMIT", "APPROVAL_DECIDE", "APPROVAL_CANCEL", "APPROVAL_POLICY_UPDATE", "LEAVE_APPLY", "LEAVE_CANCEL", "LEAVE_TYPE_UPDATE", "HOLIDAY_UPDATE"] },
+  { label: "Helpdesk & hiring", items: ["TICKET_CREATE", "TICKET_UPDATE", "JOB_UPDATE", "CANDIDATE_UPDATE", "CANDIDATE_HIRED"] },
+  { label: "Assets, expenses & payroll", items: ["ASSET_UPDATE", "ASSET_ASSIGN", "ASSET_RETURN", "EXPENSE_SUBMIT", "EXPENSE_PAY", "CLEARANCE_APPROVER_UPDATE", "PAYROLL_RUN_CREATE", "PAYROLL_RUN_FINALIZE"] }
+];
 
 export default function AuditLogs() {
   const [logs, setLogs] = useState<AuditLog[]>([]);
@@ -39,41 +62,43 @@ export default function AuditLogs() {
   };
 
   useEffect(() => {
-    void loadLogs();
+    const timer = window.setTimeout(() => void loadLogs(), 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   return (
-    <div className="min-h-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8 dark:bg-slate-950">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-              Audit Logs
-            </h1>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              Tenant-scoped administrative activity.
-            </p>
-          </div>
-          <Button
-            variant="secondary"
-            onClick={loadLogs}
-            disabled={loading}
-          >
-            <RefreshCw size={16} />
-            Refresh
-          </Button>
-        </div>
+        <PageHeader
+          eyebrow="Administration"
+          title="Audit Logs"
+          description="A tamper-evident trail of every sensitive action in your workspace: who did what, and when."
+          actions={
+            <Button variant="outline" onClick={loadLogs} loading={loading}>
+              {!loading && <RefreshCw size={16} />}
+              Refresh
+            </Button>
+          }
+        />
 
         <Card className="mb-6 p-5">
           <div className="grid gap-4 md:grid-cols-3">
-            <Input
+            <Select
               label="Action"
               value={action}
-              onChange={(event) =>
-                setAction(event.target.value)
-              }
-              placeholder="DOCUMENT_REVOKE"
-            />
+              onChange={(event) => setAction(event.target.value)}
+            >
+              <option value="">All actions</option>
+              {AUDIT_ACTIONS.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.items.map((item) => (
+                    <option key={item} value={item}>
+                      {item.replace(/_/g, " ").toLowerCase()}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </Select>
             <Input
               label="Entity Type"
               value={entityType}
@@ -95,9 +120,9 @@ export default function AuditLogs() {
         </Card>
 
         {error && (
-          <Card className="mb-6 border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
-            {error}
-          </Card>
+          <div className="mb-6">
+            <Alert>{error}</Alert>
+          </div>
         )}
 
         <Card className="overflow-hidden">
@@ -120,25 +145,9 @@ export default function AuditLogs() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                {loading && (
-                  <tr>
-                    <td
-                      colSpan={4}
-                      className="px-5 py-12 text-center text-sm text-slate-500"
-                    >
-                      Loading audit logs...
-                    </td>
-                  </tr>
-                )}
+                {loading && <TableLoadingRows cols={4} />}
                 {!loading && logs.length === 0 && (
-                  <tr>
-                    <td
-                      colSpan={4}
-                      className="px-5 py-12 text-center text-sm text-slate-500"
-                    >
-                      No audit logs found.
-                    </td>
-                  </tr>
+                  <TableEmptyRow cols={4} icon={ScrollText} title="No audit entries" description="Nothing matches these filters yet." />
                 )}
                 {!loading &&
                   logs.map((log) => (
@@ -151,14 +160,18 @@ export default function AuditLogs() {
                       <td className="px-5 py-4 text-sm text-slate-600 dark:text-slate-300">
                         {log.actor?.email || "System"}
                       </td>
-                      <td className="px-5 py-4 text-sm font-medium text-slate-900 dark:text-white">
-                        {log.action}
+                      <td className="px-5 py-4">
+                        <Badge variant={actionTone(log.action)}>
+                          {log.action.replace(/_/g, " ").toLowerCase()}
+                        </Badge>
                       </td>
                       <td className="px-5 py-4 text-sm text-slate-600 dark:text-slate-300">
                         {log.entityType}
-                        {log.entityId
-                          ? `:${log.entityId.slice(0, 8)}`
-                          : ""}
+                        {log.entityId && (
+                          <span className="ml-1.5 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-500 dark:bg-slate-800">
+                            {log.entityId.slice(0, 8)}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))}

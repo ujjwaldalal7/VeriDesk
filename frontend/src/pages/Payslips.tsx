@@ -2,12 +2,16 @@ import {
   Download,
   Eye,
   FilePlus2,
-  RefreshCw, ChevronLeft, ChevronRight
+  RefreshCw, ChevronLeft, ChevronRight,
+  WalletCards
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 
+import Alert from "../components/ui/Alert";
 import Button from "../components/ui/Button";
+import PageHeader from "../components/ui/PageHeader";
+import { TableEmptyRow, TableLoadingRows } from "../components/ui/TableStates";
 import Card from "../components/ui/Card";
 import Input from "../components/ui/Input";
 import Select from "../components/ui/Select";
@@ -144,7 +148,8 @@ export default function Payslips() {
   };
 
   useEffect(() => {
-    void loadPayslips();
+    const timer = window.setTimeout(() => void loadPayslips(), 0);
+    return () => window.clearTimeout(timer);
   }, [canBrowseTenantPayslips, page, filterMonth, filterYear]);
 
   const handleEmployeeChange = (id: string) => {
@@ -242,39 +247,24 @@ export default function Payslips() {
   };
 
   return (
-    <div className="min-h-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8 dark:bg-slate-950">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-              Payslips
-            </h1>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              Create monthly salary snapshots and generate
-              verifiable payslip PDFs.
-            </p>
-          </div>
-          <Button
-            variant="secondary"
-            onClick={loadPayslips}
-            disabled={loading}
-          >
-            <RefreshCw size={16} />
-            Refresh
-          </Button>
-        </div>
+        <PageHeader
+          eyebrow="Finance & Docs"
+          title="Payslips"
+          description={isAdmin ? "Create monthly salary snapshots and generate verifiable payslip PDFs." : "Your monthly payslips. Each PDF carries a QR code anyone can verify."}
+          actions={
+            <Button variant="outline" onClick={loadPayslips} loading={loading}>
+              {!loading && <RefreshCw size={16} />}
+              Refresh
+            </Button>
+          }
+        />
 
         {(error || message) && (
-          <Card
-            className={[
-              "mb-6 p-4 text-sm",
-              error
-                ? "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
-                : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300"
-            ].join(" ")}
-          >
-            {error || message}
-          </Card>
+          <div className="mb-6">
+            <Alert tone={error ? "error" : "success"}>{error || message}</Alert>
+          </div>
         )}
 
         {isAdmin && (
@@ -374,25 +364,14 @@ export default function Payslips() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                {loading && (
-                  <tr>
-                    <td
-                      colSpan={5}
-                      className="px-5 py-12 text-center text-sm text-slate-500"
-                    >
-                      Loading payslips...
-                    </td>
-                  </tr>
-                )}
+                {loading && <TableLoadingRows cols={5} />}
                 {!loading && payslips.length === 0 && (
-                  <tr>
-                    <td
-                      colSpan={5}
-                      className="px-5 py-12 text-center text-sm text-slate-500"
-                    >
-                      No payslips available.
-                    </td>
-                  </tr>
+                  <TableEmptyRow
+                    cols={5}
+                    icon={WalletCards}
+                    title="No payslips yet"
+                    description={isAdmin ? "Finalise a payroll run or create a snapshot above." : "Your payslips will appear here once HR issues them."}
+                  />
                 )}
                 {!loading &&
                   payslips.map((payslip) => (
