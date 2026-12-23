@@ -7,6 +7,7 @@ import type {
 import { prisma } from "../lib/prisma.js";
 import type { AuthPayload } from "../types/auth.js";
 import { ApiError } from "../utils/apiError.js";
+import { lockApprovalRequest } from "../utils/locks.js";
 import { buildAppUrl, sendMail } from "./mail.service.js";
 import {
   managersOfEmployee,
@@ -229,6 +230,9 @@ export const decideApproval = async (
   comment?: string
 ) => {
   const outcome = await prisma.$transaction(async (tx) => {
+    // Two approvers deciding at once must not both get through.
+    await lockApprovalRequest(tx, requestId);
+
     const request = await tx.approvalRequest.findFirst({
       where: { id: requestId, tenantId: actor.tenantId },
       include: { steps: { orderBy: { order: "asc" } } }
@@ -388,6 +392,8 @@ export const cancelApproval = async (
   actor: AuthPayload
 ) => {
   await prisma.$transaction(async (tx) => {
+    await lockApprovalRequest(tx, requestId);
+
     const request = await tx.approvalRequest.findFirst({
       where: { id: requestId, tenantId: actor.tenantId }
     });

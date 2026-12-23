@@ -1,4 +1,4 @@
-# VeriDesk: Project Guide
+# VeriDesk
 
 A step-by-step walkthrough of how to run VeriDesk, which account to log in with, and the complete journey of the product from creating a company to verifying a payslip. Read it top to bottom once, then keep Section 4 open while you demo.
 
@@ -49,15 +49,12 @@ npm install
 #   JWT_SECRET=<any long random string>
 #   FRONTEND_URL=http://localhost:5173
 #   PUBLIC_APP_URL=http://localhost:5173
-#   PUBLIC_API_URL=http://localhost:5000
 npx prisma migrate deploy      # creates all tables in your LOCAL database
 npx prisma generate
 
 # frontend
 cd ../frontend
 npm install
-# frontend/.env must contain:
-#   VITE_API_URL=http://localhost:5000/api/v1
 ```
 
 > Never run `prisma migrate reset` or point `DATABASE_URL` at the production (Azure) database while experimenting.
@@ -248,21 +245,39 @@ Browser (React + Vite)  ──HTTPS/JSON──▶  Express API  ──Prisma─�
 ### Folder map
 
 ```
-backend/
-  prisma/schema.prisma      data model      prisma/migrations/   history
-  scripts/demo-seed.mjs     demo company
+backend/                    the API (runs on the Azure VM)
+  prisma/                   data model and migration history
   src/routes/               URL → controller
   src/controllers/          request handling and rules
   src/services/             approvals, payroll, clearance, mail, PDFs
   src/templates/            letter and payslip HTML
-frontend/
+  tests/                    automated tests
+  scripts/                  demo company seed, PDF and load measurements
+frontend/                   the web app (runs on Vercel)
   src/pages/                one file per screen
   src/components/ui/        design system: Button, Card, Modal, Tabs, loaders...
   src/components/layout/    sidebar, top bar, command palette, notifications
   src/services/             API clients     src/store/   Redux slices
   src/index.css             design tokens, fonts, animations
-  public/brand/             VeriDesk logo files (mark, lockup, favicon) cut out from veristaff.png / veristaff-logo.png
+  public/brand/             VeriDesk logo mark and favicon
+deploy/                     Docker, server deploy script and deployment guide
+.github/workflows/          automatic checks and deployment
 ```
+
+### Local and production
+
+| | Your PC | Production |
+|---|---|---|
+| Website | `npm run dev`, or Docker | Vercel |
+| API | `npm run dev`, or Docker (`deploy/compose.yaml`) | Azure VM |
+| Database | your own PostgreSQL | Azure PostgreSQL |
+| API settings | `backend/.env` on your PC | `backend/.env` on the server |
+| API address used by the website | `frontend/.env.development` | `frontend/.env.production` |
+
+The right frontend file is picked automatically, so nothing is edited when
+switching. `backend/.env` holds secrets and is never committed; each machine has
+its own, based on `backend/.env.example`. Docker, tests and deployment are
+covered in [deploy/README.md](deploy/README.md).
 
 ---
 

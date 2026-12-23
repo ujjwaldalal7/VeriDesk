@@ -58,7 +58,8 @@ export default function Mailbox() {
   }, [toast]);
 
   useEffect(() => {
-    void load();
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timer);
   }, [load]);
 
   const open = async (id: string) => {

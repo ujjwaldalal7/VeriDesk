@@ -1,0 +1,34 @@
+# Production, on the Azure VM. Backend only: the frontend is on Vercel and the
+# data is in Azure PostgreSQL. All settings, including DATABASE_URL, come from
+# the backend/.env already on the server.
+#
+# Run these inside the deploy folder:
+#   docker compose -f compose.prod.yaml up -d --build
+#   docker compose -f compose.prod.yaml run --rm migrate
+name: veridesk-prod
+
+services:
+  migrate:
+    profiles: [tools]
+    build:
+      context: ../backend
+      target: build
+    command: npx prisma migrate deploy
+    env_file: ../backend/.env
+
+  backend:
+    build: ../backend
+    restart: unless-stopped
+    init: true
+    env_file: ../backend/.env
+    environment:
+      NODE_ENV: production
+      PORT: "5000"
+    # Only this server's Nginx can reach it. BACKEND_PORT must match the port
+    # in the Nginx config.
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-5000}:5000"
+    logging:
+      options:
+        max-size: 10m
+        max-file: "5"
