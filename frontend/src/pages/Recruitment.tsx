@@ -235,7 +235,7 @@ function OfferModal({
         validDays: Number(f.validDays)
       });
       toast.success(
-        result.emailStatus === "SENT"
+        ["SENT", "QUEUED"].includes(result.emailStatus)
           ? `Offer letter emailed to ${candidate.email}.`
           : "Offer letter generated and saved in the Mailbox."
       );
@@ -308,7 +308,7 @@ function HireModal({ candidate, onClose, onHired }: { candidate: Candidate | nul
       const result = await hireCandidate(candidate.id, { employeeCode: f.employeeCode, sendInvite: f.sendInvite });
       toast.success(
         result.invite
-          ? `${candidate.name} hired. Onboarding link ${result.invite.emailStatus === "SENT" ? "emailed" : "saved in the Mailbox"}.`
+          ? `${candidate.name} hired. Onboarding link ${["SENT", "QUEUED"].includes(result.invite.emailStatus) ? "emailed" : "saved in the Mailbox"}.`
           : result.inviteError
             ? `${candidate.name} hired, but the invite failed: ${result.inviteError}`
             : `${candidate.name} hired as ${result.employeeCode}.`
@@ -463,7 +463,7 @@ function CandidateDrawer({
         toast.success("Offer withdrawn");
       } else {
         const result = await resendOffer(offerId);
-        toast.success(result.emailStatus === "SENT" ? "Offer email resent" : "Offer email saved in the Mailbox");
+        toast.success(["SENT", "QUEUED"].includes(result.emailStatus) ? "Offer email resent" : "Offer email saved in the Mailbox");
       }
       await load();
       onChanged();

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type {
   ChangeEvent,
   FormEvent
@@ -61,9 +61,12 @@ export default function Settings() {
   const [error, setError] =
     useState<string | null>(null);
 
-  useEffect(() => {
+  // Reset the form during render when the tenant record changes.
+  const [formSource, setFormSource] = useState(tenant);
+  if (tenant !== formSource) {
+    setFormSource(tenant);
     setForm(toForm(tenant));
-  }, [tenant]);
+  }
 
   const handleChange = (
     event: ChangeEvent<HTMLInputElement>
