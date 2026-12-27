@@ -21,6 +21,11 @@ database container: the backend uses the PostgreSQL in `DATABASE_URL`, and
 The data stays in Azure PostgreSQL. The container reads the same `backend/.env`
 that the systemd service uses. The server needs Docker with Compose v2.
 
+GitHub Actions builds the image after each push to `main` and publishes it to
+`ghcr.io/ujjwaldalal7/veridesk-backend`. The server only downloads it, because
+building needs more memory than a small VM has. The package must be public, or
+the server must be logged in with `docker login ghcr.io`.
+
 In `backend/.env`, put a value containing `$` in single quotes, or Compose
 treats the `$` as a variable.
 
@@ -28,7 +33,8 @@ treats the `$` as a variable.
 2. Try it beside the live service, on another port:
 
    ```bash
-   BACKEND_PORT=5001 docker compose -f compose.prod.yaml up -d --build
+   docker compose -f compose.prod.yaml pull backend
+   BACKEND_PORT=5001 docker compose -f compose.prod.yaml up -d
    curl http://localhost:5001/health/ready     # expect "database":"up"
    ```
 
@@ -43,7 +49,11 @@ treats the `$` as a variable.
    curl http://localhost:5000/health/ready
    ```
 
-To go back:
+Later releases: `git pull --ff-only origin main`, then `pull backend`, `run --rm
+migrate` if there are new migrations, and `up -d`, as above. To run an older
+version, put `IMAGE_TAG=<full commit id>` before the `up -d` command.
+
+To go back to systemd:
 
 ```bash
 docker compose -f compose.prod.yaml down
