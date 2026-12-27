@@ -16,10 +16,10 @@ database container: the backend uses the PostgreSQL in `DATABASE_URL`, and
 `localhost` there is translated so it still means your PC. Add
 `--scale backend=3` to run several backend copies.
 
-## Run the production backend with Docker (optional)
+## The production backend
 
-The data stays in Azure PostgreSQL. The container reads the same `backend/.env`
-that the systemd service uses. The server needs Docker with Compose v2.
+The backend runs in Docker on the VM. The data is in Azure PostgreSQL and the
+settings are in `backend/.env` on the server. The server needs Docker with Compose v2.
 
 GitHub Actions builds the image after each push to `main` and publishes it to
 `ghcr.io/ujjwaldalal7/veridesk-backend`. The server only downloads it, because
@@ -29,39 +29,17 @@ the server must be logged in with `docker login ghcr.io`.
 In `backend/.env`, put a value containing `$` in single quotes, or Compose
 treats the `$` as a variable.
 
-1. Back up the database with `pg_dump`.
-2. Try it beside the live service, on another port:
-
-   ```bash
-   docker compose -f compose.prod.yaml pull backend
-   BACKEND_PORT=5001 docker compose -f compose.prod.yaml up -d
-   curl http://localhost:5001/health/ready     # expect "database":"up"
-   ```
-
-   This copy uses the live database, so only do read checks.
-3. Apply pending migrations, if there are any:
-   `docker compose -f compose.prod.yaml run --rm migrate`
-4. Switch over. 5000 must be the port in the Nginx config:
-
-   ```bash
-   sudo systemctl disable --now veristaff-backend
-   docker compose -f compose.prod.yaml up -d
-   curl http://localhost:5000/health/ready
-   ```
-
-Later releases: `git pull --ff-only origin main`, then `pull backend`, `run --rm
-migrate` if there are new migrations, and `up -d`, as above. To run an older
-version, put `IMAGE_TAG=<full commit id>` before the `up -d` command.
-
-To go back to systemd:
+To release, merge to `main`, wait for the `publish` job to turn green, then on
+the server:
 
 ```bash
-docker compose -f compose.prod.yaml down
-sudo systemctl enable --now veristaff-backend
+cd ~/VeriStaff && git pull --ff-only origin main && bash deploy/deploy.sh
 ```
 
-`deploy/deploy.sh` and the deploy workflow restart the systemd service. Change
-them before using them with the container.
+The script downloads the image for that commit, backs up the database, applies
+new migrations, restarts the container and checks its health.
+
+Logs: `sudo docker compose -f compose.prod.yaml logs --tail 50`, in `deploy/`.
 
 ## Tests
 
@@ -88,19 +66,16 @@ Docker images.
 
 ## CD to the server
 
-`.github/workflows/deploy.yml` runs on `main`. It runs CI, then connects to the
-server and runs `deploy/deploy.sh`: install, build, back up the database, apply
-migrations, restart, health check. The frontend is deployed by Vercel.
+`.github/workflows/deploy.yml` runs on `main`. It runs CI, publishes the
+images, then connects to the server and runs `deploy/deploy.sh`. The frontend is deployed by Vercel.
 
 It stays off until you complete this setup.
 
 1. **Deploy key.** Create a new SSH key pair used only for deployment. Add the
    public key to `~/.ssh/authorized_keys` on the server.
-2. **Restart permission.** With `sudo visudo -f /etc/sudoers.d/veridesk-deploy`:
-
-   ```
-   <server-user> ALL=(root) NOPASSWD: /usr/bin/systemctl restart veristaff-backend
-   ```
+2. **Docker permission.** The script uses `sudo docker`, so the deploy user
+   needs passwordless sudo for it. That is equal to full root access, so anyone
+   holding the deploy key controls the server.
 
 3. **Network.** Port 22 must accept connections from GitHub's runners. If SSH
    is restricted to your own address, keep it that way and deploy by hand:
@@ -122,7 +97,7 @@ It stays off until you complete this setup.
 `pg_dump` on the server must be at least the database's major version. Backups
 are written to `~/backups`; delete old ones from time to time.
 
-## Before the first deploy of this version
+## Server notes
 
 - **Nginx must forward the visitor's address**, or every visitor shares one
   rate limit:
@@ -132,14 +107,18 @@ are written to `~/backups`; delete old ones from time to time.
   ```
 
 - **Redis is optional.** Without `REDIS_URL` in `backend/.env`, emails are sent
-  inside the request as before. With it, failed emails are retried up to five
-  times and rate limits are shared between backend copies.
-- Logs are now one JSON line per request (`journalctl -u veristaff-backend`).
-  `LOG_LEVEL` sets the detail.
+  inside the request. With it, failed emails are retried up to five times and
+  rate limits are shared between backend copies.
+- Logs are one JSON line per request. `LOG_LEVEL` sets the detail.
 
 ## Rolling back
 
-Check out the previous commit on the server, run `npm ci`,
-`npx prisma generate` and `npm run build` in `backend/`, then restart the
-service. Restore a database backup only if a migration damaged data, because it
-discards everything written since.
+In `deploy/` on the server, start the previous version's image:
+
+```bash
+sudo IMAGE_TAG=<full commit id> docker compose -f compose.prod.yaml up -d
+```
+
+Only commits that were pushed to `main` and published have an image. Restore a
+database backup only if a migration damaged data, because it discards
+everything written since.

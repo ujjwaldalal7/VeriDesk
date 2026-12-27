@@ -41,7 +41,7 @@ jobs:
           docker push --all-tags "$IMAGE"
 
   deploy:
-    needs: ci
+    needs: publish
     if: vars.DEPLOY_ENABLED == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
