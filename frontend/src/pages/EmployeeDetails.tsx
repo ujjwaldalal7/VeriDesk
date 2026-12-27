@@ -111,13 +111,13 @@ export default function EmployeeDetails() {
   });
 
   useEffect(() => {
-    if (!id) {
-      setError("Employee ID is missing.");
-      setLoading(false);
-      return;
-    }
-
     const fetchEmployee = async () => {
+      if (!id) {
+        setError("Employee ID is missing.");
+        setLoading(false);
+        return;
+      }
+
       try {
         setLoading(true);
         setError(null);
@@ -137,7 +137,8 @@ export default function EmployeeDetails() {
       }
     };
 
-    fetchEmployee();
+    const timer = window.setTimeout(() => void fetchEmployee(), 0);
+    return () => window.clearTimeout(timer);
   }, [id]);
 
   const handleInvite = async (

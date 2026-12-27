@@ -11,6 +11,7 @@ import type {
   EmployeeListParams,
   EmployeeStatus
 } from "../../types/employee";
+import { getApiErrorMessage } from "../../utils/apiError";
 
 interface EmployeeState {
   employees: Employee[];
@@ -65,10 +66,9 @@ export const fetchEmployees = createAsyncThunk<
         );
 
       return response.data;
-    } catch (error: any) {
+    } catch (error: unknown) {
       return rejectWithValue(
-        error.response?.data?.message ||
-          "Unable to load employees."
+        getApiErrorMessage(error, "Unable to load employees.")
       );
     }
   }

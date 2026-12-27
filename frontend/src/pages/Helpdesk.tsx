@@ -136,8 +136,11 @@ function TicketDrawer({
   }, [id, onClose, toast]);
 
   useEffect(() => {
-    setTicket(null);
-    void load();
+    const timer = window.setTimeout(() => {
+      setTicket(null);
+      void load();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [load]);
 
   const send = async (e: FormEvent) => {

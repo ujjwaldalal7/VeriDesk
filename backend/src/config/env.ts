@@ -9,7 +9,6 @@ const envSchema = z.object({
   JWT_EXPIRES_IN: z.string().default("365d"),
   FRONTEND_URL: z.string().url().default(""),
   PUBLIC_APP_URL: z.string().url().default(""),
-  PUBLIC_API_URL: z.string().url().default(""),
   CLOUDINARY_CLOUD_NAME: z.string().min(1),
   CLOUDINARY_API_KEY: z.string().min(1),
   CLOUDINARY_API_SECRET: z.string().min(1),
@@ -24,7 +23,12 @@ const envSchema = z.object({
   MAIL_FROM: z.string().default("VeriDesk <no-reply@veridesk.local>"),
   // Demo helper: deliver every real email to this single inbox instead of
   // the actual recipient (the original recipient is shown in the email).
-  MAIL_REDIRECT_TO: z.string().email().optional()
+  MAIL_REDIRECT_TO: z.string().email().optional(),
+
+  // Optional. Enables the email queue with retries and shared rate limits.
+  REDIS_URL: z.string().url().optional(),
+  MAIL_RETRY_DELAY_MS: z.coerce.number().int().positive().default(5000),
+  LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug"]).default("info")
 });
 
 // A blank value (e.g. "SMTP_HOST=" copied from .env.example) means "not set".

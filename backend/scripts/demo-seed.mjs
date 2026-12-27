@@ -16,7 +16,8 @@
  */
 
 const API = (process.env.DEMO_API_URL ?? "http://localhost:5000/api/v1").replace(/\/$/, "");
-const PASSWORD = "Demo@12345";
+// Override with DEMO_PASSWORD when seeding a public site (the default is only for local use).
+const PASSWORD = process.env.DEMO_PASSWORD ?? "Demo@12345";
 const DOMAIN = "acme.demo";
 
 const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\//.test(`${API}/`);

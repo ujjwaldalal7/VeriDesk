@@ -14,6 +14,7 @@ import {
 } from "../services/leave.service.js";
 import type { AuthRequest } from "../types/auth.js";
 import { ApiError } from "../utils/apiError.js";
+import { lockEmployee } from "../utils/locks.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { createAuditLog } from "../utils/auditLog.js";
 import {
@@ -219,23 +220,27 @@ export const applyLeave = asyncHandler(async (req: Request, res: Response) => {
     throw new ApiError(400, "Leave can be back-dated by at most 30 days");
   }
 
-  const overlap = await prisma.leaveRequest.findFirst({
-    where: {
-      employeeId: employee.id,
-      status: { in: ["PENDING", "APPROVED"] },
-      startDate: { lte: end },
-      endDate: { gte: start }
-    }
-  });
-  if (overlap) {
-    throw new ApiError(409, "You already have a leave request overlapping these dates");
-  }
-
   const year = start.getUTCFullYear();
+  if (!leaveType.isUnlimited) await ensureBalances(employee, year);
 
   const { leave, firstRole } = await prisma.$transaction(async (tx) => {
+    // One request at a time per employee, so the overlap and balance checks
+    // below cannot be passed twice by requests sent together.
+    await lockEmployee(tx, employee.id);
+
+    const overlap = await tx.leaveRequest.findFirst({
+      where: {
+        employeeId: employee.id,
+        status: { in: ["PENDING", "APPROVED"] },
+        startDate: { lte: end },
+        endDate: { gte: start }
+      }
+    });
+    if (overlap) {
+      throw new ApiError(409, "You already have a leave request overlapping these dates");
+    }
+
     if (!leaveType.isUnlimited) {
-      await ensureBalances(employee, year);
       const balance = await tx.leaveBalance.findUnique({
         where: {
           employeeId_leaveTypeId_year: {

@@ -4,7 +4,7 @@ import { ApiError } from "../utils/apiError.js";
 
 export const errorHandler: ErrorRequestHandler = (
   error,
-  _req,
+  req,
   res,
   _next
 ) => {
@@ -24,7 +24,7 @@ export const errorHandler: ErrorRequestHandler = (
     });
   }
 
-  console.error(error);
+  req.log.error({ err: error }, "unhandled error");
 
   return res.status(500).json({
     success: false,

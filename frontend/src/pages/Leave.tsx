@@ -167,7 +167,8 @@ function PolicyPanel({ types, onChanged }: { types: LeaveType[]; onChanged: () =
   }, [hYear, toast]);
 
   useEffect(() => {
-    void loadHolidays();
+    const timer = window.setTimeout(() => void loadHolidays(), 0);
+    return () => window.clearTimeout(timer);
   }, [loadHolidays]);
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
@@ -305,7 +306,8 @@ export default function Leave() {
   }, [isStaff, isAdmin, toast]);
 
   useEffect(() => {
-    void load();
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timer);
   }, [load]);
 
   const cancel = async (row: LeaveRequestItem) => {

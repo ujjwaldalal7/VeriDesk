@@ -275,7 +275,7 @@ export default function Employees() {
       if (form.sendInvite) {
         if (result.invite) {
           toast.success(
-            result.invite.emailStatus === "SENT"
+            ["SENT", "QUEUED"].includes(result.invite.emailStatus)
               ? `Offer letter and onboarding link emailed to ${form.email.trim()}.`
               : "Offer letter and onboarding link saved in the Mailbox."
           );
