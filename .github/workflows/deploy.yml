@@ -1,5 +1,6 @@
-# Deploys the backend to the VM after CI passes on main. The frontend is
-# deployed by Vercel. Does nothing until the repository variable
+# After CI passes on main, publishes the backend Docker images to GitHub's
+# registry (the VM is too small to build them). The frontend is deployed by
+# Vercel. The deploy job does nothing until the repository variable
 # DEPLOY_ENABLED is "true". Setup steps: deploy/README.md
 name: Deploy backend
 
@@ -18,6 +19,26 @@ concurrency:
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: ci
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/ujjwaldalal7/veridesk-backend
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to the registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build and push
+        run: |
+          SOURCE="org.opencontainers.image.source=https://github.com/${{ github.repository }}"
+          docker build --label "$SOURCE" -t "$IMAGE:latest" -t "$IMAGE:$GITHUB_SHA" backend
+          docker build --label "$SOURCE" --target build -t "$IMAGE:migrate-latest" -t "$IMAGE:migrate-$GITHUB_SHA" backend
+          docker push --all-tags "$IMAGE"
 
   deploy:
     needs: ci
