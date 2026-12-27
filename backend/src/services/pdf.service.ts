@@ -1,10 +1,13 @@
 import puppeteer, { type Browser } from "puppeteer";
 
 // Starting Chromium costs far more than rendering a page, so one browser is
-// shared and each PDF gets its own tab. The limit protects a small server.
-const MAX_PARALLEL_RENDERS = 4;
+// shared and each PDF gets its own tab. The limit protects a small server, and
+// an idle browser is closed because it holds a few hundred MB of memory.
+const MAX_PARALLEL_RENDERS = Math.max(1, Number(process.env.PDF_MAX_PARALLEL) || 4);
+const IDLE_CLOSE_MS = 60_000;
 
 let browserPromise: Promise<Browser> | null = null;
+let idleTimer: NodeJS.Timeout | undefined;
 let active = 0;
 const waiting: Array<() => void> = [];
 
@@ -32,6 +35,7 @@ const getBrowser = async (): Promise<Browser> => {
 };
 
 const acquireSlot = async () => {
+  clearTimeout(idleTimer);
   if (active >= MAX_PARALLEL_RENDERS) {
     await new Promise<void>((resolve) => waiting.push(resolve));
     return; // the slot was handed over, so `active` is unchanged
@@ -41,11 +45,19 @@ const acquireSlot = async () => {
 
 const releaseSlot = () => {
   const next = waiting.shift();
-  if (next) next();
-  else active -= 1;
+  if (next) {
+    next();
+    return;
+  }
+  active -= 1;
+  if (active === 0) {
+    idleTimer = setTimeout(() => void closePdfBrowser().catch(() => undefined), IDLE_CLOSE_MS);
+    idleTimer.unref();
+  }
 };
 
 export const closePdfBrowser = async () => {
+  clearTimeout(idleTimer);
   const current = browserPromise;
   browserPromise = null;
   if (current) await (await current).close().catch(() => undefined);
